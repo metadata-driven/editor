@@ -1,0 +1,17 @@
+{
+  "name": "mdd-editor",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build && node scripts/licenses.js"
+  },
+  "dependencies": {
+    "@fortawesome/fontawesome-free": "6.4.2",
+    "lucide-react": "1.71.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "vite": "8.3.7"
+  }
+}

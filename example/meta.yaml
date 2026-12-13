@@ -1,0 +1,31 @@
+name: addressbook
+title: Address book
+webeditor:
+  intro: Open Contacts to add a person or change their team.
+
+sources:
+  - {name: main, conn: 'mem:'}
+
+models:
+  - name: contact
+    title: Contact
+    source: main
+    set: contacts
+    set_title: Contacts
+    set_icon: users
+    to_title: '{{name}}'
+    attrs:
+      - {name: name, title: Name, type: string, required: true}
+      - {name: team, title: Team, type: team}
+      - {name: created, title: Created, type: datetime}
+      - {name: updated, title: Updated, type: datetime}
+
+  - name: team
+    title: Team
+    source: main
+    set: teams
+    set_title: Teams
+    set_icon: layers
+    to_title: '{{name}}'
+    attrs:
+      - {name: name, title: Name, type: string, required: true}

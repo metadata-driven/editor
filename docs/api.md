@@ -1,0 +1,86 @@
+# HTTP API
+
+[MDD Editor](../README.md) serves its API and frontend from the same origin.
+
+## Panels
+
+`GET /api/panel?path=/user/3/orders/&limit=100` resolves a model, a record, or a set attribute. Its response contains the canonical `path`, `title`, `icon`, and panel `kind`, plus an `items` list and an `actions` list. Panels and items include `description` when it has a value. The root panel includes `intro` when `webeditor.intro` is set to nonempty text.
+
+Model and collection lists, including model lookups, default to 100 items per request. The server caps `limit` at 200. Pass the response's `nextCursor` string as `cursor` on the next request for the same list. The cursor resumes after the last item in query order. A full page may return a cursor even when the next page is empty. Record panels show ID first, followed by fields and related sets in metadata order.
+
+Each entry in either list has a component `type` and an `attributes` object. Here is a row that links to an order.
+
+```json
+{
+  "type": "row",
+  "attributes": {
+    "key": "201",
+    "title": "Order@maya#201 128",
+    "icon": "✅",
+    "location": "/user/3/orders/201/"
+  }
+}
+```
+
+| Type | Behavior |
+| --- | --- |
+| `row` | Displays a list entry and opens its `location` |
+| `field` | Displays a read-only value and optionally links to a reference's `location` |
+| `input` | Displays or edits an attribute using its `input` description |
+| `button` | Opens a `location` or runs a registered client `action` such as `refresh` or `copy-link` |
+
+The frontend uses the browser's history API for navigation. The frontend and panel API are served from the same origin, so record URLs and their API requests also work when the editor is hosted on its own domain.
+
+## Creating records
+
+The **Add** button stays at the bottom of a top-level collection, including an empty one. A related set can use arbitrary filters and limits, so only the model's main collection has a `createPath`.
+
+Opening `/user/new/` loads `GET /api/panel?path=/user/new/`. The record panel includes `createModel` and omits the ID and related sets. Each input uses its attribute name from `attributes.key` until the record has an ID. The editor keeps edits and chosen files in the browser. Cancel closes the form without creating a record.
+
+For scalar `datetime` fields named `created` or `updated`, the editor displays the current server time in UTC when the value is empty. Both fields are read-only on new records. The editor omits read-only inputs from submissions. During creation the server ignores any supplied timestamps for these fields and lets MDD fill them at save time, even when a unique index makes them required.
+
+`POST /api/records?model=user` accepts up to 32 MiB of `multipart/form-data`. Use the model name from the panel and one part per attribute name. Files, collections and references use the same encoding as updates.
+
+```sh
+curl 'http://127.0.0.1:8080/api/records?model=user' \
+  -F 'login=maya' -F 'name=Maya Chen'
+```
+
+The server validates the submitted values and checks for missing required fields before calling `Add` in a writable execution. A validation failure returns HTTP 422 with `fields` keyed by attribute name. A successful creation returns HTTP 201 with a `Location` header and a body such as `{"id":"124","location":"/user/124/"}`. The editor refreshes the list and replaces the form URL with the saved record URL in browser history.
+
+## Editing attributes
+
+Each record panel tracks its own changes. When a panel has edits, the checkmark in its bottom toolbar saves them and the cross discards them. Other open panels keep their drafts. Navigation that closes a panel with unsaved changes offers **Discard changes** and **Keep editing**. A reload or a jump to another site uses the browser's unsaved-changes warning.
+
+Existing record inputs include an `attrUID`. The `readonly` flag applies to the ID and fields fixed by a predefined item's metadata. The editor requires input when an attribute declares `required: true` or belongs to a unique index and omits `required`. This includes each attribute in a compound unique index. Set `required: false` to allow empty input. Submitting an empty value for a required input produces a field error.
+
+Existing records use the usual editing rules for both timestamps. MDD preserves an explicit change to `created` and refreshes `updated` before `OnCommit` unless metadata fixes its value.
+
+String and JSON inputs are single-line by default. Set `multiline: true` on an attribute to render its input as a `textarea` that grows to nine lines and then scrolls.
+
+An input can include an `actions` array for adornments on its trailing edge. Each entry accepts `action`, `label`, `icon`, and `title`. Entries with a label and no action display text such as the attribute's evaluated `unit`. The `pick-date` action opens the date and time picker on editable datetime fields. Reference inputs include their `selected` choices and set `multiple` for collections. The field text and `pick-reference` button open the chooser for editable references. Optional editable references offer `clear-reference`. The leading icon links to the displayed record when available.
+
+### Reference choices
+
+`POST /api/lookup?limit=100` accepts a JSON body for a new or existing record. Send the panel path, the reference attribute name and the changed non-file values as strings keyed by attribute name. Keep the same body when passing a `cursor` on subsequent pages.
+
+```json
+{"path":"/order/new/","attribute":"user","values":{"paid":"true"}}
+```
+
+The editor reconstructs the owner in a read-only context for each request. A lookup can use unsaved values even when required fields are still empty. Before the first save, `{{id}}` evaluates to `0`. A filter such as `where(user={{id}})` can therefore match records with an unset user reference.
+
+The response contains an `items` list with string `id` values and display labels. For a model reference, MDD applies any configured `lookup` to the target set using the owning record as the template context. The response includes `nextCursor` when the model lookup may have more results. For an enum reference, the response includes every item in metadata declaration order in one request. The editor sends only the chosen ID, or a JSON array of IDs for a collection, when saving changes.
+
+### Updating existing records
+
+`POST /api/attributes` accepts a `multipart/form-data` body up to 32 MiB. Each part name is an attribute UID in the form `model_path-id-attribute`. A request can contain one part per attribute across any number of existing records. Send a file part for a file or binary field. Send a text part for other fields, including reference IDs and JSON arrays for collections. An empty text part clears a file or binary field. Fields omitted from the request keep their values.
+
+```sh
+curl http://127.0.0.1:8080/api/attributes \
+  -F 'user-3-name=Maya Chen' \
+  -F 'user-3-avatar=@avatar.png' \
+  -F 'order-201-paid=true'
+```
+
+The server validates the parts before applying them through `Attribute.SetValue` in one MDD execution. A validation failure returns HTTP 422 with a `fields` object keyed by attribute UID. A successful response reports the number of updated attributes. MDD transaction rules apply across storage sources.

@@ -1,0 +1,544 @@
+package editor
+
+import (
+	"encoding/json"
+	"fmt"
+	"hash/crc32"
+	"log"
+	"net/http"
+	"net/url"
+	"path"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/metadata-driven/mdd"
+	"github.com/metadata-driven/mdd/meta"
+)
+
+const (
+	defaultPageLimit = 100
+	maxPageLimit     = 200
+)
+
+type pageRequest struct {
+	limit  int
+	cursor string
+}
+
+type panel struct {
+	Path        string    `json:"path"`
+	Title       string    `json:"title"`
+	Description string    `json:"description,omitempty"`
+	Intro       string    `json:"intro,omitempty"`
+	Icon        string    `json:"icon"`
+	Kind        string    `json:"kind"`
+	Items       []element `json:"items"`
+	Actions     []element `json:"actions"`
+	NextCursor  string    `json:"nextCursor,omitempty"`
+	CreatePath  string    `json:"createPath,omitempty"`
+	CreateModel string    `json:"createModel,omitempty"`
+}
+
+type element struct {
+	Type       string     `json:"type"`
+	Attributes attributes `json:"attributes"`
+}
+
+type listItem struct {
+	ID string `json:"id"`
+	itemContent
+}
+
+type itemContent struct {
+	Title       string `json:"title"`
+	Description string `json:"description,omitempty"`
+	Icon        string `json:"icon,omitempty"`
+	Location    string `json:"location,omitempty"`
+}
+
+type attributes struct {
+	Key string `json:"key"`
+	itemContent
+	Value  string     `json:"value,omitempty"`
+	Action string     `json:"action,omitempty"`
+	Tone   string     `json:"tone,omitempty"`
+	Input  *editInput `json:"input,omitempty"`
+}
+
+func panelPath(address string) (string, []string) {
+	cleaned := path.Clean(address)
+	if !strings.HasPrefix(address, "/") || (address != cleaned && (cleaned == "/" || address != cleaned+"/")) ||
+		strings.ContainsAny(address, "\\?#") || len(address) > 2048 {
+		return "", nil
+	}
+	parts := []string{}
+	if cleaned != "/" {
+		parts = strings.Split(strings.TrimPrefix(cleaned, "/"), "/")
+		address = cleaned + "/"
+	}
+
+	return address, parts
+}
+
+func (n navigator) servePanel(w http.ResponseWriter, r *http.Request) {
+	params := r.URL.Query()
+	address := params.Get("path")
+	if address == "" {
+		address = "/"
+	}
+	address, parts := panelPath(address)
+	if address == "" {
+		writeError(w, http.StatusBadRequest, "Invalid panel path.")
+		return
+	}
+
+	page, err := readPageRequest(params)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	var result *panel
+	if err := n.executeReadOnly(r.Context(), func(ctx dataContext) {
+		result = resolve(ctx, address, parts, page)
+	}); err != nil {
+		log.Printf("Read panel %q: %v", address, err)
+		writeExecutionError(w, err, "The panel could not be loaded.")
+		return
+	}
+	if result == nil {
+		writeError(w, http.StatusNotFound, "This path does not point to an available record or collection.")
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+func readPageRequest(params url.Values) (pageRequest, error) {
+	page := pageRequest{limit: defaultPageLimit}
+	if raw := params.Get("limit"); raw != "" {
+		limit, err := strconv.ParseUint(raw, 10, 64)
+		if err != nil || limit == 0 {
+			return pageRequest{}, fmt.Errorf("Limit must be a positive integer.")
+		}
+		page.limit = int(min(limit, maxPageLimit))
+	}
+	if cursor := params.Get("cursor"); cursor != "0" {
+		page.cursor = cursor
+	}
+	return page, nil
+}
+
+func resolve(ctx dataContext, address string, parts []string, page pageRequest) *panel {
+	config := ctx.Meta()
+	if len(parts) == 0 {
+		result := newPanel(address, config.Title(), config.Description(), projectIcon(config), "models")
+		result.Intro = strings.TrimSpace(config.Raw().GetObj("webeditor").GetStr("intro"))
+		models, next := slicePage(config.Models(), page, meta.Model.Name)
+		result.NextCursor = next
+		for _, model := range models {
+			row := collectionLabel(model)
+			row.Location = "/" + model.Name() + "/"
+			row.Description = model.Raw().GetStr("set_description")
+			result.Items = append(result.Items, element{"row", attributes{Key: model.Name(), itemContent: row}})
+		}
+		result.addElements(ctx, "", page.cursor == "")
+		return result
+	}
+
+	target := resolveTarget(ctx, parts)
+	if target == nil {
+		return nil
+	}
+	if target.record != nil {
+		result := recordPanel(ctx, address, target.record)
+		if result.CreateModel == "" {
+			result.addElements(target.record, "", true)
+		}
+		return result
+	}
+
+	label := target.label
+	result := newPanel(address, label.Title, label.Description, label.Icon, "collection")
+	if len(parts) == 1 {
+		result.CreatePath = address + "new/"
+	}
+	result.Items, result.NextCursor = recordPage(target.records, page, func(record mdd.Object) element {
+		item := recordItem(record)
+		item.Location = address + item.ID + "/"
+		item.Icon = firstText(item.Icon, "layers")
+		return element{"row", attributes{Key: item.ID, itemContent: item.itemContent}}
+	})
+	result.addElements(target.owner, target.subName, page.cursor == "")
+	return result
+}
+
+type panelTarget struct {
+	record  mdd.Object
+	records *mdd.ObjectSet
+	label   itemContent
+	owner   any
+	subName string
+}
+
+func editorModel(ctx dataContext, name string) meta.Model {
+	model := ctx.Meta().Model(name)
+	if model == nil || model.Name() != name || model.Source() == nil {
+		return nil
+	}
+	return model
+}
+
+func creationField(attr meta.Attribute) bool {
+	return attr.Name() != "id" && !attr.Type().Set
+}
+
+func automaticTimestamp(attr meta.Attribute) bool {
+	return attr.IsCreated() || attr.IsUpdated()
+}
+
+// Resolve the same owner and collection membership for panels and lookups.
+func resolveTarget(ctx dataContext, parts []string) *panelTarget {
+	if len(parts) == 0 {
+		return nil
+	}
+	model := editorModel(ctx, parts[0])
+	if model == nil {
+		return nil
+	}
+	label := collectionLabel(model)
+	records := ctx.NewSet(model.SetName())
+	var owner any = ctx
+	subName := model.Name()
+
+	for index := 1; ; index += 2 {
+		if index == len(parts) {
+			return &panelTarget{records: records, label: label, owner: owner, subName: subName}
+		}
+		if index == 1 && len(parts) == 2 && parts[index] == "new" {
+			return &panelTarget{record: records.Add()}
+		}
+
+		id, err := strconv.ParseUint(parts[index], 10, 64)
+		if err != nil || id == 0 || parts[index] != strconv.FormatUint(id, 10) {
+			return nil
+		}
+		var record mdd.Object
+		if index == 1 {
+			record = records.Get(id)
+			if record.Deleted() {
+				return nil
+			}
+		} else if records.Limit() == 0 {
+			record = records.Filter("id", id).First()
+		} else {
+			// A related record must be a member of the full metadata query, including its limit.
+			for entry := range records.All() {
+				if entry.ID() == id {
+					record = entry
+					break
+				}
+			}
+		}
+		if record == nil {
+			return nil
+		}
+		if index+1 == len(parts) {
+			return &panelTarget{record: record}
+		}
+
+		field := record.Attr(parts[index+1])
+		if field == nil {
+			return nil
+		}
+		attr := field.Meta()
+		if setTarget(attr) == nil {
+			return nil
+		}
+		records = field.ObjectSet()
+		owner, subName = record, attr.Name()
+		label = itemContent{
+			Title:       attr.Title(),
+			Description: attr.Description(),
+			Icon:        firstText(attr.Icon(), collectionLabel(records.Model()).Icon),
+		}
+	}
+}
+
+func (p *panel) addElements(owner any, subName string, includeItems bool) {
+	provider, ok := owner.(WebEditorContext)
+	if !ok {
+		return
+	}
+	raw := provider.WebEditorElements(subName)
+	if len(raw) == 0 {
+		return
+	}
+	var extra struct {
+		Items   []element    `json:"items"`
+		Actions []attributes `json:"actions"`
+	}
+	data, err := json.Marshal(raw)
+	if err == nil {
+		err = json.Unmarshal(data, &extra)
+	}
+	if err != nil {
+		log.Printf("Read WebEditorElements for %q: %v", p.Path, err)
+		return
+	}
+	if includeItems {
+		for i, item := range extra.Items {
+			if item.Type == "row" || item.Type == "field" {
+				item.Attributes.Key = "custom-item-" + strconv.Itoa(i)
+				p.Items = append(p.Items, item)
+			}
+		}
+	}
+	for i, action := range extra.Actions {
+		if action.Location == "" && action.Action == "" {
+			continue
+		}
+		action.Key = "custom-action-" + strconv.Itoa(i)
+		action.Title = firstText(action.Title, action.Action, action.Location)
+		p.Actions = append(p.Actions, element{"button", action})
+	}
+}
+
+func recordPage[T any](set *mdd.ObjectSet, page pageRequest, item func(mdd.Object) T) ([]T, string) {
+	remaining := set.Limit()
+	if page.cursor != "" {
+		rawID, rawRemaining, bounded := strings.Cut(page.cursor, ":")
+		id, err := strconv.ParseUint(rawID, 10, 64)
+		if err != nil || id == 0 || bounded != (remaining > 0) {
+			panic(mdd.NewHTTPError(http.StatusBadRequest, "Invalid record cursor."))
+		}
+		set.SetCursor(id)
+		if bounded {
+			count, err := strconv.ParseInt(rawRemaining, 10, 64)
+			if err != nil || count <= 0 || count > remaining {
+				panic(mdd.NewHTTPError(http.StatusBadRequest, "Invalid record cursor."))
+			}
+			remaining = count
+		}
+	}
+	limit := int64(page.limit)
+	if remaining > 0 {
+		limit = min(limit, remaining)
+	}
+	items := make([]T, 0, limit)
+	var lastID uint64
+	set.SetLimit(limit).Fetch(func(record mdd.Object) {
+		items = append(items, item(record))
+		lastID = record.ID()
+	})
+	if int64(len(items)) < limit || limit == remaining {
+		return items, ""
+	}
+	if remaining > 0 {
+		// Preserve the metadata limit across requests without rereading the prefix.
+		return items, fmt.Sprintf("%d:%d", lastID, remaining-limit)
+	}
+	return items, strconv.FormatUint(lastID, 10)
+}
+
+func slicePage[T any](items []T, page pageRequest, key func(T) string) ([]T, string) {
+	if page.cursor != "" {
+		index := slices.IndexFunc(items, func(item T) bool { return key(item) == page.cursor })
+		if index < 0 {
+			panic(mdd.NewHTTPError(http.StatusBadRequest, "Invalid list cursor."))
+		}
+		items = items[index+1:]
+	}
+	if len(items) <= page.limit {
+		return items, ""
+	}
+	return items[:page.limit], key(items[page.limit-1])
+}
+
+func recordPanel(ctx dataContext, address string, record mdd.Object) *panel {
+	var result *panel
+	isNew := record.IsNew()
+	if isNew {
+		model := record.Meta()
+		result = newPanel(address, "New "+model.Title(), "", firstText(model.Icon(), "layers"), "record")
+		result.CreateModel = model.Name()
+	} else {
+		label := recordItem(record)
+		result = newPanel(address, label.Title, label.Description, firstText(label.Icon, "layers"), "record")
+	}
+	now := time.Now()
+	for _, field := range record.Attrs() {
+		attr := field.Meta()
+		info := attr.Type()
+		if isNew && !creationField(attr) {
+			continue
+		}
+		if info.Set {
+			target := info.Model
+			if target == nil {
+				continue
+			}
+			result.Items = append(result.Items, element{"row", attributes{
+				Key: attr.Name(),
+				itemContent: itemContent{
+					Title:       attr.Title(),
+					Description: attr.Description(),
+					Icon:        firstText(attr.Icon(), collectionLabel(target).Icon),
+					Location:    address + attr.Name() + "/",
+				},
+			}})
+			continue
+		}
+		value := attributes{Key: attr.Name(), itemContent: itemContent{Title: attr.Title(), Description: attr.Description()}}
+		data := field.Value()
+		automatic := automaticTimestamp(attr)
+		if automatic && emptyInputValue(info, data) {
+			// Preview the time without changing the object or its eventual write time.
+			data = now
+		}
+		var selected []listItem
+		if info.IsRef() {
+			selected = referenceSelection(ctx, info, data)
+			titles := make([]string, 0, len(selected))
+			for _, item := range selected {
+				titles = append(titles, item.Title)
+			}
+			value.Value = strings.Join(titles, ", ")
+			if !info.Collection && len(selected) != 0 {
+				value.Location = selected[0].Location
+				if info.IsEnum() {
+					value.Tone = "neutral"
+				}
+			}
+		} else {
+			value.Value, value.Tone = displayValue(info, data)
+		}
+		value.Input = inputFor(field, data, selected, !field.Writable() || (isNew && automatic))
+		item := element{"input", value}
+		if attr.Name() == "id" {
+			result.Items = slices.Insert(result.Items, 0, item)
+		} else {
+			result.Items = append(result.Items, item)
+		}
+	}
+	return result
+}
+
+func setTarget(attr meta.Attribute) meta.Model {
+	if attr == nil {
+		return nil
+	}
+	info := attr.Type()
+	if info.Set {
+		return info.Model
+	}
+	return nil
+}
+
+func displayValue(info meta.TypeInfo, data any) (value, tone string) {
+	if data == nil {
+		return "", ""
+	}
+	if list, ok := data.([]any); ok && info.Collection {
+		info.Collection = false
+		values := make([]string, 0, len(list))
+		for _, item := range list {
+			if value, _ := displayValue(info, item); value != "" {
+				values = append(values, value)
+			}
+		}
+		return strings.Join(values, ", "), ""
+	}
+	switch value := data.(type) {
+	case bool:
+		if value {
+			return "Yes", "positive"
+		}
+		return "No", "neutral"
+	case time.Time:
+		if value.IsZero() {
+			return "", ""
+		}
+		return value.UTC().Format("02 Jan 2006, 15:04 UTC"), ""
+	case mdd.File:
+		return "File", ""
+	case []byte:
+		if len(value) == 0 {
+			return "", ""
+		}
+		return fmt.Sprintf("%d bytes", len(value)), ""
+	}
+	if info.PrimitiveTypeName() == meta.TypeNumber {
+		return formatDecimal(data, info.Scale), ""
+	}
+	return fmt.Sprint(data), ""
+}
+
+func formatDecimal(value any, scale int) string {
+	text := fmt.Sprint(value)
+	whole, fraction, _ := strings.Cut(text, ".")
+	if scale > len(fraction) {
+		return whole + "." + fraction + strings.Repeat("0", scale-len(fraction))
+	}
+	return text
+}
+
+func newPanel(address, title, description, icon, kind string) *panel {
+	return &panel{
+		Path: address, Title: title, Description: description, Icon: icon, Kind: kind,
+		Items: []element{}, Actions: []element{},
+	}
+}
+
+func projectIcon(config meta.Config) string {
+	if icon := config.Icon(); strings.TrimSpace(icon) != "" {
+		return icon
+	}
+	title := firstText(strings.TrimSpace(config.Title()), strings.TrimSpace(config.Name()))
+	initial := 'M'
+	for _, letter := range title {
+		if unicode.IsLetter(letter) {
+			initial = unicode.ToUpper(letter)
+			break
+		}
+	}
+	backgrounds := [...]string{"#995f00", "#2569bb", "#784eae", "#087b68", "#a14578", "#b54d26", "#467835", "#526c8c"}
+	background := backgrounds[crc32.ChecksumIEEE([]byte(title))%uint32(len(backgrounds))]
+	return fmt.Sprintf("%c; background:%s; color:#fff", initial, background)
+}
+
+func collectionLabel(model meta.Model) itemContent {
+	raw := model.Raw()
+	description, _ := raw["set_description"].(string)
+	icon, _ := raw["set_icon"].(string)
+	return itemContent{
+		Title:       model.SetTitle(),
+		Description: description,
+		Icon:        firstText(icon, model.Icon(), "layers"),
+	}
+}
+
+func recordItem(record mdd.Object) listItem {
+	id := strconv.FormatUint(record.ID(), 10)
+	model := record.Meta()
+	return listItem{
+		ID: id,
+		itemContent: itemContent{
+			Title:       firstText(record.String(), record.UID()),
+			Description: record.Description(),
+			Icon:        firstText(record.Icon(), model.Icon()),
+			Location:    "/" + model.Name() + "/" + id + "/",
+		},
+	}
+}
+
+func firstText(values ...string) string {
+	for _, value := range values {
+		if value != "" {
+			return value
+		}
+	}
+	return ""
+}
