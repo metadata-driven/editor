@@ -100,6 +100,10 @@ go generate .
 go run ./example
 ```
 
-`go generate .` runs `npm ci` and `npm run build`. For subsequent edits, run `npm run build` and restart the Go application to embed the new files. Commit [dist/](dist/) with the source changes. The build includes [third-party notices](dist/assets/licenses.txt) for the bundled libraries and fonts.
+`go generate .` runs `npm ci` and `npm run build`. For subsequent edits, run `npm run build` and restart the Go application to embed the new files. Commit [dist/](dist/) with the source changes.
 
 To develop against a local MDD runtime, include both modules in your Go workspace. Run `GOWORK=off go build ./...` to check the published dependencies.
+
+## License
+
+MDD Editor is licensed under the [MIT License](LICENSE). Bundled libraries and fonts retain their [respective licenses](dist/assets/licenses.txt).
