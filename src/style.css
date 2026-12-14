@@ -244,6 +244,7 @@ svg { flex: none; }
   padding: .3125rem;
 }
 
+.panel-body > form { container: record / inline-size; }
 .panel-list { display: flex; flex-direction: column; gap: .25rem; }
 
 .data-row {
@@ -283,10 +284,24 @@ svg { flex: none; }
 .value-positive { background: #e7f4ed; color: #21614a; }
 
 .edit-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: .1875rem; }
-.edit-row:has(> .field-toggle) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
-.edit-row:has(> .field-toggle) > .field-help { grid-column: 1 / -1; }
+.edit-row:has(> :where(.field-toggle)) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.edit-row > .field-help { grid-column: 1 / -1; }
 .edit-row .field-name { font-size: .75rem; font-weight: 600; }
 .edit-row .field-name small { font-weight: 400; color: var(--muted); }
+
+@container record (min-width: 26rem) {
+  .edit-row {
+    grid-template-columns: min(30%, 12rem) minmax(0, 1fr);
+    column-gap: .75rem;
+    align-items: center;
+  }
+
+  .edit-row > .field-help { grid-column: 2; }
+  .edit-row:has(.field-multiline, .file-control) > .field-name {
+    align-self: start;
+    padding-block-start: calc((var(--field-height) - 1lh) / 2);
+  }
+}
 
 .field-control, .field-with-actions {
   --control-min-height: var(--field-height);
