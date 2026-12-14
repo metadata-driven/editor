@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowUpRight, Check, ChevronRight, Layers, LoaderCircle, Plus, SearchX, X } from "lucide-react";
 import { Favicon, Icon } from "./Icon.jsx";
+import { ResizablePanel } from "./ResizablePanel.jsx";
 import { LookupDialog } from "./lookup.jsx";
 
 const listLabels = { models: "Models", model: "Attributes", collection: "Records", record: "Fields and related data" };
@@ -376,7 +377,7 @@ export function Panel({ location, parentLocation, selectedLocation, active, navi
 
   const ListContainer = panel?.kind === "record" ? "form" : "div";
   return (
-    <section ref={scroll} className={"panel" + (active ? " panel-active" : "")} aria-labelledby={heading}>
+    <ResizablePanel ref={scroll} location={location} active={active} heading={heading}>
       {location === "/" && <Favicon src={panel?.icon} />}
       <header ref={header} className="panel-header">
         {parentLocation && (
@@ -451,6 +452,6 @@ export function Panel({ location, parentLocation, selectedLocation, active, navi
           {message && <><Check size={14} aria-hidden="true" />{message}</>}
         </div>
       </footer>
-    </section>
+    </ResizablePanel>
   );
 }

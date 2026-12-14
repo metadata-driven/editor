@@ -74,6 +74,7 @@ export function Editor() {
 
   useLayoutEffect(() => {
     const scroll = workspace.current;
+    scroll.style.removeProperty("--resize-scroll");
     scroll.scrollLeft = scroll.scrollWidth;
   }, [entry.path]);
 
@@ -136,22 +137,20 @@ export function Editor() {
     <div className="editor-shell">
       <main className="workspace" ref={workspace} aria-label="Data panels">
         {paths.map((path, index) => (
-          <React.Fragment key={path}>
-            <Panel
-              location={path}
-              parentLocation={paths[index - 1]}
-              selectedLocation={paths[index + 1]}
-              active={path === entry.path}
-              navigate={navigate}
-              revision={revision}
-              onLoad={index === 0 ? setRootPanel : undefined}
-              edit={edits[path] || emptyEdit}
-              onChange={(uid, value, original) => changeField(path, uid, value, original)}
-              onSave={savePanel}
-              onDiscard={(panel) => discardPanel(panel, paths[index - 1])}
-            />
-            <div className="panel-divider" aria-hidden="true" />
-          </React.Fragment>
+          <Panel
+            key={path}
+            location={path}
+            parentLocation={paths[index - 1]}
+            selectedLocation={paths[index + 1]}
+            active={path === entry.path}
+            navigate={navigate}
+            revision={revision}
+            onLoad={index === 0 ? setRootPanel : undefined}
+            edit={edits[path] || emptyEdit}
+            onChange={(uid, value, original) => changeField(path, uid, value, original)}
+            onSave={savePanel}
+            onDiscard={(panel) => discardPanel(panel, paths[index - 1])}
+          />
         ))}
         {paths.length === 1 && rootPanel && (
           <div className="workspace-empty">

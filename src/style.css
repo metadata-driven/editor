@@ -38,8 +38,6 @@
   --icon-size: 1.9rem;
   --icon-glyph-size: 1.0625rem;
   --icon-background: #e0e3e478;
-  --panel-width: 17rem;
-  --models-width: 13rem;
   --toolbar-size: 2.5rem;
   --toolbar-icon-size: 1.125rem;
   --toolbar-padding: .4375rem;
@@ -105,6 +103,7 @@ svg { flex: none; }
 }
 
 .workspace {
+  position: relative;
   display: flex;
   min-width: 0;
   min-height: 0;
@@ -112,21 +111,42 @@ svg { flex: none; }
   scrollbar-width: thin;
 }
 
-.panel-divider {
-  flex: none;
-  width: var(--panel-gap);
-  background: linear-gradient(var(--line), var(--line)) center / 1px 100% no-repeat var(--panel-surface);
+/* Keep the current scroll offset available when a panel gets narrower. */
+.workspace::after {
+  content: "";
+  position: absolute;
+  left: 100%;
+  width: var(--resize-scroll, 0px);
+  height: 1px;
+  pointer-events: none;
 }
 
-.panel-divider:not(:has(+ .panel)) {
-  width: calc(var(--panel-divider-gap) + 1px);
-  border-inline-end: 1px solid var(--line);
-  background: var(--panel-surface);
+.panel-divider {
+  --divider-color: var(--line);
+  --divider-end: transparent;
+  --divider-width: 1px;
+  flex: none;
+  width: var(--panel-gap);
+  background: linear-gradient(var(--divider-color), var(--divider-color)) center / var(--divider-width) 100% no-repeat,
+    linear-gradient(to right, var(--panel-surface) 50%, var(--divider-end) 50%);
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
 }
+
+.panel-divider:has(+ .panel) { --divider-end: var(--panel-surface); }
+
+.panel-divider:is(:hover, :active, :focus-visible) {
+  --divider-color: var(--focus);
+  --divider-width: 3px;
+  outline: none;
+}
+
+.workspace:has(.panel-divider:active) { user-select: none; }
 
 .panel {
   flex: 0 0 var(--panel-width);
-  max-width: var(--panel-width);
+  max-width: calc(100% - var(--panel-gap));
   min-width: 0;
   min-height: 0;
   display: flex;
@@ -139,8 +159,7 @@ svg { flex: none; }
 }
 
 .panel:first-child {
-  flex-basis: calc(var(--models-width) + var(--panel-start-inset));
-  max-width: calc(var(--models-width) + var(--panel-start-inset));
+  flex-basis: calc(var(--panel-width) + var(--panel-start-inset));
   padding-inline-start: var(--panel-start-inset);
 }
 
@@ -542,7 +561,8 @@ label.lookup-option { cursor: pointer; }
     padding: 0;
   }
 
-  .workspace { position: relative; overflow: hidden; }
+  .workspace { overflow: hidden; }
+  .workspace::after { display: none; }
   .panel, .panel:first-child {
     --panel-inset-top: env(safe-area-inset-top);
     --panel-inset-bottom: env(safe-area-inset-bottom);
