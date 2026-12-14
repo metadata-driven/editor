@@ -4,7 +4,7 @@
 
 ## Panels
 
-`GET /api/panel?path=/user/3/orders/&limit=100` resolves a model, a record, or a set attribute. Its response contains the canonical `path`, `title`, `icon`, and panel `kind`, plus an `items` list and an `actions` list. Panels and items include `description` when it has a value. The root panel includes `intro` when `webeditor.intro` is set to nonempty text.
+`GET /api/panel?path=/user/3/orders/&limit=100` resolves a model, a record, or a set attribute. Its response contains the canonical `path`, `title`, `icon`, and panel `kind`, plus an `items` list and an `actions` list. Panels and items include `description` when it has a value. The root panel always includes `description`, ending with the configuration revision in square brackets. It includes `intro` when `webeditor.intro` is set to nonempty text.
 
 Model and collection lists, including model lookups, default to 100 items per request. The server caps `limit` at 200. Pass the response's `nextCursor` string as `cursor` on the next request for the same list. The cursor resumes after the last item in query order. A full page may return a cursor even when the next page is empty. Record panels show ID first, followed by fields and related sets in metadata order.
 
