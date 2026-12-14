@@ -85,7 +85,7 @@ Drag a panel’s right edge to resize it, or focus the divider and use the left 
 
 Record forms place labels beside their inputs when the form is at least 26 rem wide. Narrower forms stack labels above inputs. Hints and validation errors stay below the corresponding input.
 
-The root panel shows the configuration title and icon. It appends the revision to the description, for example `Address book [1.2.3]`. If the description is empty, the panel shows just `[1.2.3]`. If `icon` is empty, the editor uses the project's initial in white on a background selected from a palette by the project title. The root icon also supplies the favicon. Model rows use `set_description` when provided.
+The root panel shows the configuration title and icon. It appends the revision to the description, for example `Address book — 1.2.3`. If the description is empty, the panel shows just `1.2.3`. If `icon` is empty, the editor uses the project's initial in white on a background selected from a palette by the project title. The root icon also supplies the favicon. Model rows use `set_description` when provided.
 Models open their records using the configured set. An omitted, empty, or null `set` uses the model name.
 
 On desktop, the workspace next to the root panel shows the project title. Set `webeditor.intro` in the application metadata to add an introduction below it.

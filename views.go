@@ -134,9 +134,9 @@ func readPageRequest(params url.Values) (pageRequest, error) {
 func resolve(ctx dataContext, address string, parts []string, page pageRequest) *panel {
 	config := ctx.Meta()
 	if len(parts) == 0 {
-		description := "[" + config.Revision().String() + "]"
+		description := config.Revision().String()
 		if text := strings.TrimSpace(config.Description()); text != "" {
-			description = text + " " + description
+			description = text + " — " + description
 		}
 		result := newPanel(address, config.Title(), description, projectIcon(config), "models")
 		result.Intro = strings.TrimSpace(config.Raw().GetObj("webeditor").GetStr("intro"))
