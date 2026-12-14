@@ -151,8 +151,9 @@ svg { flex: none; }
   min-height: 0;
   display: flex;
   flex-direction: column;
-  overflow: auto;
-  overscroll-behavior: contain;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
   scrollbar-width: thin;
   scroll-padding-block: calc(var(--toolbar-size) + 2 * var(--toolbar-padding));
   background: var(--panel-surface);

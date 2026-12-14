@@ -79,7 +79,7 @@ Each `actions` entry becomes a toolbar button. Use `location` for internal navig
 
 ## Navigate an application
 
-Each prefix in a URL has a panel. On desktop, the models panel starts at 13 rem and the other panels at 17 rem. Each list scrolls independently, and the workspace scrolls horizontally when the columns no longer fit. On mobile the current panel fills the viewport, and **Back** opens its parent.
+Each prefix in a URL has a panel. On desktop, the models panel starts at 13 rem and the other panels at 17 rem. Scroll vertically within a panel to browse its contents. When the panels no longer fit, scroll horizontally over any panel to move the entire row. On mobile the current panel fills the viewport, and **Back** opens its parent.
 
 Drag a panel’s right edge to resize it, or focus the divider and use the left and right arrow keys. Double-click the divider or press Enter to restore the default. The browser remembers widths in `localStorage` by panel path, treating record IDs and `new` as the same placeholder. For example, `/user/1/` and `/user/2/` share a width, while `/user/` and `/user/1/orders/` each have their own.
 
