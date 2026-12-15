@@ -37,6 +37,8 @@ The **Add** button stays at the bottom of a top-level collection, including an e
 
 Opening `/user/new/` loads `GET /api/panel?path=/user/new/`. The record panel includes `createModel` and omits the ID and related sets. Each input uses its attribute name from `attributes.key` until the record has an ID. The editor keeps edits and chosen files in the browser. Cancel closes the form without creating a record.
 
+The new record panel starts with each attribute's `default_value`. On creation, an omitted field keeps its default. A nonempty default satisfies `required`. An explicit value, including `false` or an empty string, takes precedence and is validated as submitted.
+
 For scalar `datetime` fields named `created` or `updated`, the editor displays the current server time in UTC when the value is empty. Both fields are read-only on new records. The editor omits read-only inputs from submissions. During creation the server ignores any supplied timestamps for these fields and lets MDD fill them at save time, even when a unique index makes them required.
 
 `POST /api/records?model=user` accepts up to 32 MiB of `multipart/form-data`. Use the model name from the panel and one part per attribute name. Files, collections and references use the same encoding as updates.

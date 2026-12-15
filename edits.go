@@ -16,6 +16,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/goldic/js"
 	"github.com/metadata-driven/mdd"
 	"github.com/metadata-driven/mdd/driver"
 	"github.com/metadata-driven/mdd/meta"
@@ -118,7 +119,12 @@ func emptyInputValue(info meta.TypeInfo, value any) bool {
 	case nil:
 		return true
 	case string:
+		if info.IsFile() || info.PrimitiveTypeName() == meta.TypeBinary {
+			return value == ""
+		}
 		return strings.TrimSpace(value) == ""
+	case int:
+		return value == 0 && info.StorageType() == meta.TypeID
 	case uint64:
 		return value == 0 && info.StorageType() == meta.TypeID
 	case time.Time:
@@ -127,11 +133,13 @@ func emptyInputValue(info meta.TypeInfo, value any) bool {
 		return len(value) == 0
 	case map[string]any:
 		return len(value) == 0
+	case js.Object:
+		return len(value) == 0
 	case []any:
 		if info.IsRef() {
+			info.Collection = false
 			return !slices.ContainsFunc(value, func(item any) bool {
-				id, _ := item.(uint64)
-				return id != 0
+				return !emptyInputValue(info, item)
 			})
 		}
 		return len(value) == 0
@@ -220,7 +228,8 @@ func (n navigator) saveForm(w http.ResponseWriter, r *http.Request, createModel 
 					continue
 				}
 				attrs[name] = attr
-				if attr.Required() && !automaticTimestamp(attr) && len(form.Value[name])+len(form.File[name]) == 0 {
+				if attr.Required() && !automaticTimestamp(attr) && len(form.Value[name])+len(form.File[name]) == 0 &&
+					emptyInputValue(attr.Type(), attr.DefaultValue()) {
 					fields[name] = "This field is required."
 				}
 			}

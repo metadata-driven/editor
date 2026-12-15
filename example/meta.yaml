@@ -2,7 +2,7 @@
 # Application models, data structures, storage and presentation.
 # https://github.com/metadata-driven/spec
 mdd: 1.0
-revision: 1.1.0
+revision: 1.1.1
 
 name: addressbook
 title: Address book
@@ -34,4 +34,4 @@ models:
     set_icon: layers
     to_title: '{{name}}'
     attrs:
-      - {name: name, title: Name, type: string(50), required: true}
+      - {name: name, title: Name, type: string(50), required: true, default_value: New team}

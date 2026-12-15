@@ -43,7 +43,7 @@ export function usePanelEdits() {
       if (!input || input.readonly) continue;
       const uid = input.attrUID ?? key;
       if (changes?.has(uid)) drafts.set(uid, changes.get(uid));
-      else if (createModel && input.kind === "bool") drafts.set(uid, "false");
+      else if (createModel && input.kind === "bool" && !input.value) drafts.set(uid, "false");
     }
     if (!createModel && !drafts.size) return;
     inFlight.current.add(path);
