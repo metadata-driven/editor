@@ -225,7 +225,7 @@ func resolveTarget(ctx dataContext, parts []string) *panelTarget {
 			return &panelTarget{record: records.Add()}
 		}
 
-		id, err := strconv.ParseUint(parts[index], 10, 64)
+		id, err := strconv.ParseUint(parts[index], 10, 63)
 		if err != nil || id == 0 || parts[index] != strconv.FormatUint(id, 10) {
 			return nil
 		}
@@ -314,7 +314,7 @@ func recordPage[T any](set *mdd.ObjectSet, page pageRequest, item func(mdd.Objec
 	remaining := set.Limit()
 	if page.cursor != "" {
 		rawID, rawRemaining, bounded := strings.Cut(page.cursor, ":")
-		id, err := strconv.ParseUint(rawID, 10, 64)
+		id, err := strconv.ParseUint(rawID, 10, 63)
 		if err != nil || id == 0 || bounded != (remaining > 0) {
 			panic(mdd.NewHTTPError(http.StatusBadRequest, "Invalid record cursor."))
 		}

@@ -408,7 +408,7 @@ func parseScalar(ctx dataContext, info meta.TypeInfo, text string) (any, error) 
 	}
 	switch kind {
 	case meta.TypeID:
-		id, err := strconv.ParseUint(text, 10, 64)
+		id, err := strconv.ParseUint(text, 10, 63)
 		if err != nil {
 			return nil, errors.New("Enter a valid ID.")
 		}

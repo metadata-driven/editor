@@ -2,6 +2,10 @@
 
 [MDD Editor](../README.md) serves its API and frontend from the same origin.
 
+Record IDs range from `1` to `9223372036854775807`. The same upper bound
+applies to references and enum IDs. Keep ID strings intact to preserve
+precision in JavaScript.
+
 ## Panels
 
 `GET /api/panel?path=/user/3/orders/&limit=100` resolves a model, a record, or a set attribute. Its response contains the canonical `path`, `title`, `icon`, and panel `kind`, plus an `items` list and an `actions` list. Panels and items include `description` when it has a value. The root panel always includes `description`. It shows the configuration description and revision separated by an em dash, or just the revision if the description is empty. It includes `intro` when `webeditor.intro` is set to nonempty text.

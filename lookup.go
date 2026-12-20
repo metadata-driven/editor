@@ -121,7 +121,7 @@ func referenceSelection(ctx dataContext, info meta.TypeInfo, data any) []listIte
 	}
 	var selected []listItem
 	for _, value := range values {
-		id, err := strconv.ParseUint(fmt.Sprint(value), 10, 64)
+		id, err := strconv.ParseUint(fmt.Sprint(value), 10, 63)
 		if err != nil || id == 0 {
 			continue
 		}
