@@ -125,7 +125,7 @@ func emptyInputValue(info meta.TypeInfo, value any) bool {
 		return strings.TrimSpace(value) == ""
 	case int:
 		return value == 0 && info.StorageType() == meta.TypeID
-	case uint64:
+	case int64:
 		return value == 0 && info.StorageType() == meta.TypeID
 	case time.Time:
 		return value.IsZero()
@@ -296,7 +296,7 @@ func (n navigator) saveForm(w http.ResponseWriter, r *http.Request, createModel 
 			edit.field.SetValue(edit.value)
 		}
 		if record != nil {
-			id = strconv.FormatUint(record.ID(), 10)
+			id = strconv.FormatInt(record.ID(), 10)
 		}
 	})
 	if errors.Is(err, invalidForm) {
@@ -408,8 +408,8 @@ func parseScalar(ctx dataContext, info meta.TypeInfo, text string) (any, error) 
 	}
 	switch kind {
 	case meta.TypeID:
-		id, err := strconv.ParseUint(text, 10, 63)
-		if err != nil {
+		id, err := strconv.ParseInt(text, 10, 64)
+		if err != nil || id < 0 {
 			return nil, errors.New("Enter a valid ID.")
 		}
 		if info.IsEnum() {

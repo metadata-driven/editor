@@ -225,8 +225,8 @@ func resolveTarget(ctx dataContext, parts []string) *panelTarget {
 			return &panelTarget{record: records.Add()}
 		}
 
-		id, err := strconv.ParseUint(parts[index], 10, 63)
-		if err != nil || id == 0 || parts[index] != strconv.FormatUint(id, 10) {
+		id, err := strconv.ParseInt(parts[index], 10, 64)
+		if err != nil || id <= 0 || parts[index] != strconv.FormatInt(id, 10) {
 			return nil
 		}
 		var record mdd.Object
@@ -314,8 +314,8 @@ func recordPage[T any](set *mdd.ObjectSet, page pageRequest, item func(mdd.Objec
 	remaining := set.Limit()
 	if page.cursor != "" {
 		rawID, rawRemaining, bounded := strings.Cut(page.cursor, ":")
-		id, err := strconv.ParseUint(rawID, 10, 63)
-		if err != nil || id == 0 || bounded != (remaining > 0) {
+		id, err := strconv.ParseInt(rawID, 10, 64)
+		if err != nil || id <= 0 || bounded != (remaining > 0) {
 			panic(mdd.NewHTTPError(http.StatusBadRequest, "Invalid record cursor."))
 		}
 		set.SetCursor(id)
@@ -332,7 +332,7 @@ func recordPage[T any](set *mdd.ObjectSet, page pageRequest, item func(mdd.Objec
 		limit = min(limit, remaining)
 	}
 	items := make([]T, 0, limit)
-	var lastID uint64
+	var lastID int64
 	set.SetLimit(limit).Fetch(func(record mdd.Object) {
 		items = append(items, item(record))
 		lastID = record.ID()
@@ -344,7 +344,7 @@ func recordPage[T any](set *mdd.ObjectSet, page pageRequest, item func(mdd.Objec
 		// Preserve the metadata limit across requests without rereading the prefix.
 		return items, fmt.Sprintf("%d:%d", lastID, remaining-limit)
 	}
-	return items, strconv.FormatUint(lastID, 10)
+	return items, strconv.FormatInt(lastID, 10)
 }
 
 func slicePage[T any](items []T, page pageRequest, key func(T) string) ([]T, string) {
@@ -525,7 +525,7 @@ func collectionLabel(model meta.Model) itemContent {
 }
 
 func recordItem(record mdd.Object) listItem {
-	id := strconv.FormatUint(record.ID(), 10)
+	id := strconv.FormatInt(record.ID(), 10)
 	model := record.Meta()
 	return listItem{
 		ID: id,

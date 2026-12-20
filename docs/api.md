@@ -2,9 +2,9 @@
 
 [MDD Editor](../README.md) serves its API and frontend from the same origin.
 
-Record IDs range from `1` to `9223372036854775807`. The same upper bound
-applies to references and enum IDs. Keep ID strings intact to preserve
-precision in JavaScript.
+The server uses positive `int64` values for record and enum IDs. Zero
+represents an unset reference. Keep ID strings intact to preserve precision
+in JavaScript.
 
 ## Panels
 

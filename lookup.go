@@ -104,7 +104,7 @@ func (n navigator) serveLookup(w http.ResponseWriter, r *http.Request) {
 
 func enumItem(item meta.EnumItem) listItem {
 	return listItem{
-		ID: strconv.FormatUint(item.ID(), 10),
+		ID: strconv.FormatInt(item.ID(), 10),
 		itemContent: itemContent{
 			Title: item.Title(), Description: item.Description(), Icon: item.Icon(),
 		},
@@ -121,8 +121,8 @@ func referenceSelection(ctx dataContext, info meta.TypeInfo, data any) []listIte
 	}
 	var selected []listItem
 	for _, value := range values {
-		id, err := strconv.ParseUint(fmt.Sprint(value), 10, 63)
-		if err != nil || id == 0 {
+		id, err := strconv.ParseInt(fmt.Sprint(value), 10, 64)
+		if err != nil || id <= 0 {
 			continue
 		}
 		if info.IsEnum() {
@@ -134,7 +134,7 @@ func referenceSelection(ctx dataContext, info meta.TypeInfo, data any) []listIte
 			selected = append(selected, recordItem(record))
 			continue
 		}
-		key := strconv.FormatUint(id, 10)
+		key := strconv.FormatInt(id, 10)
 		selected = append(selected, listItem{ID: key, itemContent: itemContent{Title: "#" + key}})
 	}
 	return selected
