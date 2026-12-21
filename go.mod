@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/goldic/js v0.2.0
-	github.com/metadata-driven/mdd v0.0.0-20261221111838-2ac6f1ec088b
+	github.com/metadata-driven/mdd v0.0.0-20261221175329-9f3a1739daa5
 )
 
 require (
