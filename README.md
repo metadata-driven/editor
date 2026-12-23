@@ -85,6 +85,10 @@ Drag a panel’s right edge to resize it, or focus the divider and use the left 
 
 Record forms place labels beside their inputs when the form is at least 26 rem wide. Narrower forms stack labels above inputs. Hints and validation errors stay below the corresponding input.
 
+Declare a group inside a model's `attrs` to show its fields in a collapsible section. See [the contact example](example/meta.yaml) for `group`, `title`, `icon`, `description` and nested `attrs`. Groups start collapsed. The browser remembers each group's state across records of the same model. Validation errors reveal the affected groups without changing that preference.
+
+Use the menu on a binary field to switch between **HEX**, **Base64**, and **UTF-8**. Each attribute remembers its display format in this browser. Changing the format preserves unsaved edits. If a value cannot be displayed as UTF-8 without loss, use HEX or Base64. Scalar fields also support uploading and downloading raw bytes. For collections, enter a JSON array of strings in the selected format. Only grant editor access to people who can view the full contents of these fields, including stored hashes.
+
 The root panel shows the configuration title and icon. It appends the revision to the description, for example `Address book — 1.2.3`. If the description is empty, the panel shows just `1.2.3`. If `icon` is empty, the editor uses the project's initial in white on a background selected from a palette by the project title. The root icon also supplies the favicon. Model rows use `set_description` when provided.
 Models open their records using the configured set. An omitted, empty, or null `set` uses the model name.
 

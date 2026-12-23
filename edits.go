@@ -1,7 +1,7 @@
 package editor
 
 import (
-	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/goldic/js"
@@ -27,15 +28,16 @@ const maxEditBody = 32 << 20
 var textLineEndings = strings.NewReplacer("\r\n", "\n", "\r", "\n")
 
 type editInput struct {
-	UID       string        `json:"attrUID,omitempty"`
-	Kind      string        `json:"kind"`
-	Value     string        `json:"value,omitempty"`
-	ReadOnly  bool          `json:"readonly,omitempty"`
-	Required  bool          `json:"required,omitempty"`
-	Multiple  bool          `json:"multiple,omitempty"`
-	Multiline bool          `json:"multiline,omitempty"`
-	Selected  []listItem    `json:"selected,omitempty"`
-	Actions   []inputAction `json:"actions,omitempty"`
+	AttributePath string        `json:"attributePath,omitempty"`
+	UID           string        `json:"attrUID,omitempty"`
+	Kind          string        `json:"kind"`
+	Value         string        `json:"value,omitempty"`
+	ReadOnly      bool          `json:"readonly,omitempty"`
+	Required      bool          `json:"required,omitempty"`
+	Multiple      bool          `json:"multiple,omitempty"`
+	Multiline     bool          `json:"multiline,omitempty"`
+	Selected      []listItem    `json:"selected,omitempty"`
+	Actions       []inputAction `json:"actions,omitempty"`
 }
 
 type inputAction struct {
@@ -51,6 +53,9 @@ func inputFor(field *mdd.Attribute, data any, selected []listItem, readOnly bool
 	input := &editInput{
 		UID: field.UID(), Kind: info.PrimitiveTypeName(), ReadOnly: readOnly, Required: !readOnly && attr.Required(),
 		Multiline: attr.Multiline(),
+	}
+	if input.Kind == meta.TypeBinary {
+		input.AttributePath = attr.Path()
 	}
 	if unit := field.Unit(); unit != "" {
 		input.Actions = append(input.Actions, inputAction{Label: unit})
@@ -78,7 +83,11 @@ func inputFor(field *mdd.Attribute, data any, selected []listItem, readOnly bool
 		return input
 	}
 	if info.Collection || input.Kind == meta.TypeJSON {
-		input.Kind = "json"
+		if input.Kind == meta.TypeBinary {
+			input.Multiple = true
+		} else {
+			input.Kind = "json"
+		}
 		if data != nil && !(info.PrimitiveTypeName() == meta.TypeJSON && data == "") {
 			if encoded, err := json.Marshal(data); err == nil {
 				input.Value = string(encoded)
@@ -87,8 +96,10 @@ func inputFor(field *mdd.Attribute, data any, selected []listItem, readOnly bool
 		return input
 	}
 	switch input.Kind {
-	case meta.TypeBinary, meta.TypeFile:
-		input.Kind = "file"
+	case meta.TypeFile:
+		return input
+	case meta.TypeBinary:
+		input.Value = data.(string)
 	case meta.TypeDatetime:
 		if !input.ReadOnly {
 			input.Actions = append(input.Actions, inputAction{
@@ -402,6 +413,25 @@ func parseScalar(ctx dataContext, info meta.TypeInfo, text string) (any, error) 
 		return text, nil
 	}
 
+	if kind == meta.TypeBinary {
+		text = strings.Map(func(r rune) rune {
+			if unicode.IsSpace(r) {
+				return -1
+			}
+			return r
+		}, text)
+		if len(text)%2 != 0 {
+			return nil, errors.New("Enter two hexadecimal digits per byte.")
+		}
+		if info.Length > 0 && hex.DecodedLen(len(text)) > info.Length {
+			return nil, fmt.Errorf("The value must be at most %d bytes.", info.Length)
+		}
+		value, err := hex.DecodeString(text)
+		if err != nil {
+			return nil, errors.New("Use only hexadecimal digits (0–9, a–f).")
+		}
+		return value, nil
+	}
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return nil, nil
@@ -447,14 +477,6 @@ func parseScalar(ctx dataContext, info meta.TypeInfo, text string) (any, error) 
 			}
 		}
 		return nil, errors.New("Enter a valid date and time.")
-	case meta.TypeBinary:
-		if value, err := base64.StdEncoding.DecodeString(text); err == nil {
-			if info.Length > 0 && len(value) > info.Length {
-				return nil, fmt.Errorf("The value must be at most %d bytes.", info.Length)
-			}
-			return value, nil
-		}
-		return nil, errors.New("Send a file or valid base64.")
 	case meta.TypeFile:
 		return nil, errors.New("Choose a file to upload.")
 	default:

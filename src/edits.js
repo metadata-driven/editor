@@ -1,3 +1,4 @@
+import { binaryHex } from "./binary.js";
 import { useRef, useState } from "react";
 
 export const emptyEdit = { drafts: new Map(), fieldErrors: {}, error: "", saving: false, savedRevision: 0 };
@@ -39,11 +40,22 @@ export function usePanelEdits() {
     if (inFlight.current.has(path)) return;
     const changes = edits[path]?.drafts;
     const drafts = new Map();
-    for (const { attributes: { key, input } } of panel.items) {
+    const fieldErrors = {};
+    for (const { attributes: { key, input } } of panel.fields) {
       if (!input || input.readonly) continue;
       const uid = input.attrUID ?? key;
-      if (changes?.has(uid)) drafts.set(uid, changes.get(uid));
-      else if (createModel && input.kind === "bool" && !input.value) drafts.set(uid, "false");
+      if (changes?.has(uid)) {
+        const value = changes.get(uid);
+        try {
+          drafts.set(uid, input.kind === "binary" ? value.file ?? binaryHex(value, input.multiple) : value);
+        } catch (error) {
+          fieldErrors[uid] = error.message;
+        }
+      } else if (createModel && input.kind === "bool" && !input.value) drafts.set(uid, "false");
+    }
+    if (Object.keys(fieldErrors).length) {
+      update(path, (edit) => ({ ...edit, fieldErrors, error: "Correct the highlighted fields and try again." }));
+      return;
     }
     if (!createModel && !drafts.size) return;
     inFlight.current.add(path);

@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowUpRight, Check, ChevronRight, Layers, LoaderCircle, Plus, SearchX, X } from "lucide-react";
+import { BinaryControl, Textarea } from "./controls.jsx";
 import { Favicon, Icon } from "./Icon.jsx";
 import { ResizablePanel } from "./ResizablePanel.jsx";
 import { LookupDialog } from "./lookup.jsx";
@@ -25,7 +26,11 @@ async function fetchPanel(location, cursor, signal) {
     const { message } = await response.json().catch(() => ({}));
     throw new Error(message || "The panel could not be loaded.");
   }
-  return response.json();
+  const panel = await response.json();
+  if (panel.kind === "record") {
+    panel.fields = panel.items.flatMap((item) => item.type === "group" ? item.attributes.items : [item]);
+  }
+  return panel;
 }
 
 function Row({ attributes, selectedLocation, navigate }) {
@@ -65,55 +70,30 @@ function Field({ attributes, navigate }) {
   );
 }
 
-function fitTextarea(field) {
-  const { style, scrollTop } = field;
-  style.height = "0px";
-  style.overflowY = "hidden";
-  const height = field.scrollHeight + field.offsetHeight - field.clientHeight;
-  style.height = height + "px";
-  style.overflowY = "";
-  field.scrollTop = scrollTop;
-}
-
 function Input({ attributes, navigate, panel, drafts, fieldErrors, saving, onChange }) {
   const { title, description, input, value } = attributes;
   const { attrUID: uid = attributes.key, kind, actions = [], selected = [], multiple, readonly, required } = input;
   const original = kind === "file" ? undefined : kind === "bool" ? input.value || "false" : input.value || "";
   const changed = drafts.has(uid);
   const current = changed ? drafts.get(uid) : original;
-  const error = Object.hasOwn(fieldErrors, uid) ? fieldErrors[uid] : "";
+  const [encodingError, setEncodingError] = useState("");
+  useEffect(() => setEncodingError(""), [current]);
+  const error = encodingError || (Object.hasOwn(fieldErrors, uid) ? fieldErrors[uid] : "");
   const id = useId();
   const inputRef = useRef(null);
   const [lookupOpen, setLookupOpen] = useState(false);
   const [draftSelection, setDraftSelection] = useState([]);
   const selection = changed ? draftSelection : selected;
-  const multiline = !!input.multiline && (kind === "string" || kind === "json");
+  const multiline = input.multiline && (kind === "string" || kind === "json");
   const visibleActions = actions.filter(({ action }) => !action ||
     (!readonly && (action !== "clear-reference" || (!required && selection.length > 0))));
-  const wrapped = kind === "reference" || visibleActions.length > 0;
+  const wrapped = kind === "binary" || kind === "reference" || visibleActions.length > 0;
   const describedBy = [
     (error || description) && id + "-help",
     ...visibleActions.map(({ action, label }, index) => !action && label && id + "-action-" + index),
   ].filter(Boolean).join(" ");
   const control = { id, ref: inputRef, name: uid, disabled: saving, "aria-invalid": !!error, "aria-describedby": describedBy || undefined };
   const update = (value) => onChange(uid, value, original);
-
-  useLayoutEffect(() => {
-    if (multiline) fitTextarea(inputRef.current);
-  }, [current, kind, multiline, wrapped]);
-
-  useLayoutEffect(() => {
-    if (!multiline) return;
-    const field = inputRef.current;
-    let width = field.offsetWidth;
-    const observer = new ResizeObserver(() => {
-      if (field.offsetWidth === width) return;
-      width = field.offsetWidth;
-      fitTextarea(field);
-    });
-    observer.observe(field);
-    return () => observer.disconnect();
-  }, [multiline, wrapped]);
 
   function chooseReference(items) {
     setDraftSelection(items);
@@ -135,9 +115,19 @@ function Input({ attributes, navigate, panel, drafts, fieldErrors, saving, onCha
     }
   }
 
+  function chooseFile(event) {
+    const file = event.target.files[0];
+    if (file) update(file);
+    event.target.value = "";
+  }
+
   let editor;
 
   switch (kind) {
+    case "binary":
+      editor = <BinaryControl input={input} title={title} control={control} current={current} original={original}
+        update={update} onError={setEncodingError} />;
+      break;
     case "bool":
       editor = <input {...control} className="field-toggle" type="checkbox" role="switch" disabled={saving || readonly}
         checked={current === "true"} onChange={(event) => update(String(event.target.checked))} />;
@@ -168,23 +158,19 @@ function Input({ attributes, navigate, panel, drafts, fieldErrors, saving, onCha
       editor = readonly ? <input {...control} className="field-control" type="text" value={value || ""} readOnly /> : (
         <div className="file-control">
           <label className="file-picker">
-            <input {...control} type="file" aria-required={required || undefined} onChange={(event) => {
-              const file = event.target.files[0];
-              if (file) update(file);
-              event.target.value = "";
-            }} />
+            <input {...control} type="file" aria-required={required || undefined} onChange={chooseFile} />
             <span>Choose file</span>
           </label>
           {value && !changed && !required && <button type="button" className="field-tool" disabled={saving} onClick={() => update("")}>Remove</button>}
-          {changed && <button type="button" className="field-tool" disabled={saving} onClick={() => update(undefined)}>Undo</button>}
+          {changed && <button type="button" className="field-tool" disabled={saving} onClick={() => update(original)}>Undo</button>}
           <span className="file-caption">{changed ? current === "" ? "Will remove file" : current.name : value || "No file"}</span>
         </div>
       );
       break;
     default:
       editor = multiline ? (
-        <textarea {...control} className={"field-control field-multiline" + (kind === "json" ? " field-json" : "")}
-          rows={1} value={current} readOnly={readonly} required={required && !readonly}
+        <Textarea {...control} className={"field-control field-multiline" + (kind === "json" ? " field-code" : "")}
+          value={current} readOnly={readonly} required={required && !readonly}
           onChange={(event) => update(event.target.value)} spellCheck={kind === "json" ? false : undefined} />
       ) : (
         <input {...control} className="field-control" type={kind === "datetime" ? "datetime-local" : "text"}
@@ -196,6 +182,7 @@ function Input({ attributes, navigate, panel, drafts, fieldErrors, saving, onCha
   return (
     <div className={"field-row edit-row" + (changed ? " field-changed" : "") + (readonly ? " field-readonly" : "")}>
       <label className="field-name" htmlFor={id}>{title}{kind === "datetime" && <small> UTC</small>}
+        {kind === "binary" && multiple && <small> JSON array</small>}
         {required && !readonly && <span aria-hidden="true"> *</span>}
       </label>
       {wrapped ? (
@@ -241,7 +228,56 @@ function ActionButton({ attributes, navigate, runAction }) {
   );
 }
 
-const components = { row: Row, field: Field, input: Input, button: ActionButton };
+function AttributeGroup({ attributes, ...props }) {
+  const { key, title, description, icon, items } = attributes;
+  const storageKey = "mdd.editor.group:" + key;
+  const id = useId();
+  const selected = !!props.selectedLocation && items.some(({ attributes }) => attributes.location === props.selectedLocation);
+  const invalid = items.some(({ attributes: { input, key } }) =>
+    input && Object.hasOwn(props.fieldErrors, input.attrUID ?? key));
+  const [expanded, setExpanded] = useState(() => {
+    try {
+      return localStorage.getItem(storageKey) === "open";
+    } catch {
+      return false;
+    }
+  });
+
+  useLayoutEffect(() => {
+    if (invalid) setExpanded(true);
+  }, [invalid, props.fieldErrors]);
+
+  useLayoutEffect(() => {
+    if (selected) setExpanded(true);
+  }, [selected]);
+
+  function toggle() {
+    setExpanded(!expanded);
+    try {
+      localStorage.setItem(storageKey, expanded ? "closed" : "open");
+    } catch {
+      // The group remains usable when browser storage is unavailable.
+    }
+  }
+
+  return (
+    <div className="attribute-group">
+      <button type="button" className="data-row group-toggle" aria-expanded={expanded} aria-controls={id} onClick={toggle}>
+        <Icon src={icon} className="row-icon" />
+        <span className="row-copy">
+          <span className="row-title">{title}</span>
+          {description && <span className="row-description">{description}</span>}
+        </span>
+        <ChevronRight size={14} className="row-chevron" aria-hidden="true" />
+      </button>
+      <ul id={id} className="panel-list" aria-label={title} hidden={!expanded}>
+        <Elements items={items} {...props} />
+      </ul>
+    </div>
+  );
+}
+
+const components = { group: AttributeGroup, row: Row, field: Field, input: Input, button: ActionButton };
 
 function Elements({ items, ...props }) {
   return items.map(({ type, attributes }) => {
@@ -264,7 +300,7 @@ export function Panel({ location, parentLocation, selectedLocation, active, navi
   const formID = useId();
   const { drafts, fieldErrors, saving, savedRevision } = edit;
   const updating = saving || savedRevision > loadedRevision;
-  const hasSelection = selectedLocation && panel?.items.some(({ attributes }) => attributes.location === selectedLocation);
+  const hasSelection = selectedLocation && (panel?.fields ?? panel?.items)?.some(({ attributes }) => attributes.location === selectedLocation);
   const scroll = useRef(null);
   const header = useRef(null);
   const footer = useRef(null);

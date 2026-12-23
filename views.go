@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"hash/crc32"
@@ -66,6 +67,7 @@ type attributes struct {
 	Action string     `json:"action,omitempty"`
 	Tone   string     `json:"tone,omitempty"`
 	Input  *editInput `json:"input,omitempty"`
+	Items  []element  `json:"items,omitempty"`
 }
 
 func panelPath(address string) (string, []string) {
@@ -396,7 +398,7 @@ func recordPanel(ctx dataContext, address string, record mdd.Object) *panel {
 			continue
 		}
 		value := attributes{Key: attr.Name(), itemContent: itemContent{Title: attr.Title(), Description: attr.Description()}}
-		data := field.Value()
+		data := panelFieldValue(record, field)
 		automatic := automaticTimestamp(attr)
 		if automatic && emptyInputValue(info, data) {
 			// Preview the time without changing the object or its eventual write time.
@@ -427,7 +429,66 @@ func recordPanel(ctx dataContext, address string, record mdd.Object) *panel {
 			result.Items = append(result.Items, item)
 		}
 	}
+	result.Items = groupAttributes(result.Items, record.Meta().Groups())
 	return result
+}
+
+func groupAttributes(items []element, groups []meta.Group) []element {
+	if len(groups) == 0 {
+		return items
+	}
+	byName := make(map[string]meta.Group)
+	for _, group := range groups {
+		for _, attr := range group.Attrs() {
+			byName[attr.Name()] = group
+		}
+	}
+	result := make([]element, 0, len(items))
+	for _, item := range items {
+		group := byName[item.Attributes.Key]
+		if group == nil {
+			result = append(result, item)
+			continue
+		}
+		// Group members are contiguous in metadata declaration order.
+		if len(result) == 0 || result[len(result)-1].Attributes.Key != group.Path() {
+			result = append(result, element{"group", attributes{
+				Key: group.Path(),
+				itemContent: itemContent{
+					Title:       firstText(group.Title(), group.Name()),
+					Description: group.Description(),
+					Icon:        firstText(group.Icon(), "list"),
+				},
+			}})
+		}
+		section := &result[len(result)-1].Attributes
+		section.Items = append(section.Items, item)
+	}
+	return result
+}
+
+func panelFieldValue(record mdd.Object, field *mdd.Attribute) any {
+	attr := field.Meta()
+	info := attr.Type()
+	if info.PrimitiveTypeName() != meta.TypeBinary {
+		return field.Value()
+	}
+	if !info.Collection {
+		return hex.EncodeToString(mdd.Attr[[]byte](record, attr.Name()))
+	}
+
+	// Read typed bytes so the storage encoding never reaches the editor.
+	items := mdd.Attr[[][]byte](record, attr.Name())
+	if items == nil {
+		return nil
+	}
+	values := make([]any, len(items))
+	for i, item := range items {
+		if item != nil {
+			values[i] = hex.EncodeToString(item)
+		}
+	}
+	return values
 }
 
 func setTarget(attr meta.Attribute) meta.Model {

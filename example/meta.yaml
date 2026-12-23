@@ -25,9 +25,14 @@ models:
 
       - {name: team, title: Team, type: team}
 
-      - {name: created, title: Created, type: datetime}
+      - group: timestamps
+        title: Timestamps
+        icon: clock
+        description: When the contact was created and last updated
+        attrs:
+          - {name: created, title: Created, type: datetime}
 
-      - {name: updated, title: Updated, type: datetime}
+          - {name: updated, title: Updated, type: datetime}
 
   - name: team
     title: Team

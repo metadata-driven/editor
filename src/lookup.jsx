@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Check, X } from "lucide-react";
+import { binaryHex } from "./binary.js";
 import { Icon } from "./Icon.jsx";
 
 export function LookupDialog({ panel, attribute, drafts, title, multiple, required, selected, onSelect, onClose }) {
@@ -27,10 +28,12 @@ export function LookupDialog({ panel, attribute, drafts, title, multiple, requir
     setError("");
     try {
       const values = Object.create(null);
-      for (const { attributes: { key, input } } of panel.items) {
+      for (const { attributes: { key, input } } of panel.fields) {
         if (!input || input.readonly || input.kind === "file") continue;
         const uid = input.attrUID ?? key;
-        if (drafts.has(uid)) values[key] = drafts.get(uid);
+        const value = drafts.get(uid);
+        if (value === undefined || value.file) continue;
+        values[key] = input.kind === "binary" ? binaryHex(value, input.multiple) : value;
       }
       const response = await fetch("/api/lookup?" + new URLSearchParams({ cursor }), {
         method: "POST",

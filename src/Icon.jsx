@@ -1,20 +1,21 @@
 import React, { useEffect } from "react";
 import {
   AlignLeft, ArrowLeft, ArrowUpRight, AtSign, Bell, Calendar, Check, ChevronDown, CircleCheck, Clock, Globe2,
-  Hash, Layers, Link2, Play, Plus, Receipt, RefreshCw, Shield, ShoppingBag, SlidersHorizontal,
+  Hash, Layers, Link2, List, Play, Plus, Receipt, RefreshCw, Shield, ShoppingBag, SlidersHorizontal,
   Tag, Trash2, UserRound, UsersRound, Wallet, X,
 } from "lucide-react";
 
 const icons = {
   "align-left": AlignLeft, "arrow-left": ArrowLeft, "arrow-up-right": ArrowUpRight, "at-sign": AtSign, bell: Bell,
   calendar: Calendar, check: Check, "chevron-down": ChevronDown, "circle-check": CircleCheck, clock: Clock,
-  globe: Globe2, hash: Hash, layers: Layers, link: Link2, play: Play, plus: Plus,
+  globe: Globe2, hash: Hash, layers: Layers, link: Link2, list: List, play: Play, plus: Plus,
   receipt: Receipt, refresh: RefreshCw, shield: Shield, users: UsersRound,
   "shopping-bag": ShoppingBag, sliders: SlidersHorizontal, tag: Tag, trash: Trash2,
   user: UserRound, wallet: Wallet, x: X,
 };
 
-const iconNames = Object.keys(icons);
+// Keep seeded icon assignments stable when adding group icons.
+const iconNames = Object.keys(icons).filter((name) => name !== "list");
 const colors = [
   "#ee0700", "#fa0003", "#ee0065", "#e100ec", "#6c00eb", "#2402eb", "#005aee",
   "#729de5", "#00b1ec", "#86ece0", "#00f48c", "#00d12d", "#f1f000", "#ffd752",

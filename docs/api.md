@@ -33,6 +33,8 @@ Each entry in either list has a component `type` and an `attributes` object. Her
 | `input` | Displays or edits an attribute using its `input` description |
 | `button` | Opens a `location` or runs a registered client `action` such as `refresh` or `copy-link` |
 
+Record panels represent an attribute group as an item with `type: "group"`. Its `attributes` contain the group path as `key`, a `title`, an `icon`, an optional `description` and an ordered `items` array of inputs and related rows. Empty groups are omitted. Grouping leaves the field names and submission format unchanged.
+
 The frontend uses the browser's history API for navigation. The frontend and panel API are served from the same origin, so record URLs and their API requests also work when the editor is hosted on its own domain.
 
 ## Creating records
@@ -66,6 +68,14 @@ String and JSON inputs are single-line by default. Set `multiline: true` on an a
 
 An input can include an `actions` array for adornments on its trailing edge. Each entry accepts `action`, `label`, `icon`, and `title`. Entries with a label and no action display text such as the attribute's evaluated `unit`. The `pick-date` action opens the date and time picker on editable datetime fields. Reference inputs include their `selected` choices and set `multiple` for collections. The field text and `pick-reference` button open the chooser for editable references. Optional editable references offer `clear-reference`. The leading icon links to the displayed record when available.
 
+### Binary values
+
+For `binary` and `binary(n)`, the panel returns `input.kind` set to `binary` and a lowercase hexadecimal string in `input.value` when the value is nonempty. Read-only fields use the same format. The browser uses `input.attributePath` to remember the selected encoding for each model attribute. It converts Base64 and UTF-8 edits to hex before sending them. Text values in creation, update, and lookup requests use hex without a prefix. The editor accepts either letter case and ignores whitespace. For example, `00 FF 0a` represents three bytes and displays as `00ff0a`. An empty value clears an optional field.
+
+For `binary[]`, `input.multiple` is true and `input.value` contains a JSON array of hex strings, such as `["00ff","0a"]`. Submit the same array format. The limit in `binary(n)[]` applies to each decoded element. Invalid hex, incomplete byte pairs, and values exceeding the byte limit produce a validation error.
+
+Clients that previously sent Base64 text must switch to hex. Raw file uploads remain available for scalar binary fields. The storage format is unchanged.
+
 ### Reference choices
 
 `POST /api/lookup?limit=100` accepts a JSON body for a new or existing record. Send the panel path, the reference attribute name and the changed non-file values as strings keyed by attribute name. Keep the same body when passing a `cursor` on subsequent pages.
@@ -80,7 +90,7 @@ The response contains an `items` list with string `id` values and display labels
 
 ### Updating existing records
 
-`POST /api/attributes` accepts a `multipart/form-data` body up to 32 MiB. Each part name is an attribute UID in the form `model_path-id-attribute`. A request can contain one part per attribute across any number of existing records. Send a file part for a file or binary field. Send a text part for other fields, including reference IDs and JSON arrays for collections. An empty text part clears a file or binary field. Fields omitted from the request keep their values.
+`POST /api/attributes` accepts a `multipart/form-data` body up to 32 MiB. Each part name is an attribute UID in the form `model_path-id-attribute`. A request can contain one part per attribute across any number of existing records. Send a file part for a `file` field. A scalar `binary` field accepts a hex text part or a raw file part. Use text parts for all other fields, including reference IDs and JSON arrays for collections. An empty text part clears a file or binary field. Fields omitted from the request keep their values.
 
 ```sh
 curl http://127.0.0.1:8080/api/attributes \

@@ -268,6 +268,15 @@ svg { flex: none; }
 .is-selected :is(.row-description) { color: #ffffffbf; }
 .row-chevron { color: #6d7076; }
 
+.attribute-group { border: 1px solid var(--line); border-radius: var(--radius); }
+.group-toggle { width: 100%; text-align: start; border: 0; background: transparent; }
+.group-toggle[aria-expanded="true"] { background: var(--subtle); }
+.group-toggle[aria-expanded="true"] .row-chevron { transform: rotate(90deg); }
+.group-toggle .row-title, .group-toggle .row-description { white-space: normal; overflow-wrap: anywhere; }
+.attribute-group > .panel-list[hidden] { display: none; }
+.attribute-group > .panel-list { padding: .25rem; }
+.attribute-group:has([aria-invalid="true"]) .row-title { color: var(--danger); }
+
 .field-row {
   display: flex;
   flex-wrap: wrap;
@@ -400,7 +409,7 @@ button.field-action:disabled { opacity: .65; }
   overflow: auto;
   resize: none;
 }
-.field-json { font-family: ui-monospace, monospace; }
+.field-code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
 
 .field-toggle {
   --toggle-track: #8b8e95;
@@ -428,6 +437,32 @@ button.field-action:disabled { opacity: .65; }
   padding-inline: .75rem;
   border-color: var(--control-line);
 }
+.encoding-picker { padding-inline: .5rem; white-space: nowrap; font-weight: 550; }
+.encoding-menu {
+  margin: .25rem 0;
+  inset: auto;
+  position-area: bottom span-left;
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  padding: .25rem;
+  border: 1px solid var(--control-line);
+  border-radius: .5rem;
+  color: inherit;
+  background: var(--surface);
+  box-shadow: 0 4px 16px #0002;
+}
+.encoding-menu button {
+  display: block;
+  width: 100%;
+  padding: .4rem .625rem;
+  text-align: start;
+  font-size: .8125rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+}
+.encoding-menu button[aria-pressed="true"] { color: var(--accent); font-weight: 600; }
+.encoding-menu button:hover:not(:disabled) { background: var(--hover); }
+.encoding-menu button[aria-pressed] + button:not([aria-pressed]) { border-top: 1px solid var(--line); }
 .file-picker input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: inherit; }
 .field-control:focus, .field-toggle:focus-visible, .file-picker:focus-within, .field-with-actions:focus-within {
   border-color: var(--focus);
