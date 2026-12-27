@@ -6,9 +6,15 @@ The server uses positive `int64` values for record and enum IDs. Zero
 represents an unset reference. Keep ID strings intact to preserve precision
 in JavaScript.
 
+## Editor access
+
+When an application implements [editor access](../README.md#experimental-editor-access), the server checks each path and operation independently. Inaccessible models, records, sets and fields are omitted. Unreadable paths return HTTP 404. A denied editor root returns HTTP 403. Read-only inputs cannot be changed through direct requests. A denied write returns HTTP 403. Permission checks run before applying the submitted changes.
+
+Related sets inherit restrictions from the parent record, set attribute and target model. The set's metadata limit still counts hidden rows. A model reference requires read access to the referenced model and record. Lookups omit unreadable choices. If an existing selection contains an inaccessible record, the editor hides the whole field to avoid overwriting hidden links.
+
 ## Panels
 
-`GET /api/panel?path=/user/3/orders/&limit=100` resolves a model, a record, or a set attribute. Its response contains the canonical `path`, `title`, `icon`, and panel `kind`, plus an `items` list and an `actions` list. Panels and items include `description` when it has a value. The root panel always includes `description`. It shows the configuration description and revision separated by an em dash, or just the revision if the description is empty. It includes `intro` when `webeditor.intro` is set to nonempty text.
+`GET /api/panel?path=/user/3/orders/&limit=100` resolves a model, a record, or a set attribute. Its response contains the canonical `path`, `title`, `icon`, and panel `kind`, plus an `items` list and an `actions` list. Panels and items include `description` when it has a value. The root panel always includes `description`. It shows the configuration description and revision separated by an em dash, or just the revision if the description is empty. It includes `intro` when `editor.intro` is set to nonempty text.
 
 Model and collection lists, including model lookups, default to 100 items per request. The server caps `limit` at 200. Pass the response's `nextCursor` string as `cursor` on the next request for the same list. The cursor resumes after the last item in query order. A full page may return a cursor even when the next page is empty. Record panels show ID first, followed by fields and related sets in metadata order.
 
@@ -39,7 +45,7 @@ The frontend uses the browser's history API for navigation. The frontend and pan
 
 ## Creating records
 
-The **Add** button stays at the bottom of a top-level collection, including an empty one. A related set can use arbitrary filters and limits, so only the model's main collection has a `createPath`.
+When creation is allowed, the **Add** button stays at the bottom of a top-level collection, including an empty one. A related set can use arbitrary filters and limits, so only the model's main collection has a `createPath`.
 
 Opening `/user/new/` loads `GET /api/panel?path=/user/new/`. The record panel includes `createModel` and omits the ID and related sets. Each input uses its attribute name from `attributes.key` until the record has an ID. The editor keeps edits and chosen files in the browser. Cancel closes the form without creating a record.
 
@@ -54,11 +60,11 @@ curl 'http://127.0.0.1:8080/api/records?model=user' \
   -F 'login=maya' -F 'name=Maya Chen'
 ```
 
-The server validates the submitted values and checks for missing required fields before calling `Add` in a writable execution. A validation failure returns HTTP 422 with `fields` keyed by attribute name. A successful creation returns HTTP 201 with a `Location` header and a body such as `{"id":"124","location":"/user/124/"}`. The editor refreshes the list and replaces the form URL with the saved record URL in browser history.
+The server checks required fields and validates the submitted values and creation permissions in a writable execution. A validation failure returns HTTP 422 with `fields` keyed by attribute name. A successful creation returns HTTP 201 with a `Location` header and a body such as `{"id":"124","location":"/user/124/"}`. The editor refreshes the list and replaces the form URL with the saved record URL in browser history.
 
 ## Deleting records
 
-Saved record panels include `canDelete: true` unless the record is predefined in metadata. The editor hides the delete button while the panel shows the save and discard buttons. After confirmation, the editor sends `DELETE /api/records?path=/user/3/` with the record panel's `path` and no body.
+Saved record panels include `canDelete: true` when deletion is allowed and the record is not predefined in metadata. The editor hides the delete button while the panel shows the save and discard buttons. After confirmation, the editor sends `DELETE /api/records?path=/user/3/` with the record panel's `path` and no body.
 
 The server resolves the path in a writable execution. For a related record such as `/user/3/orders/201/`, it checks membership in the related set, including filters and limits. It calls `Object.Delete()` on the record itself. MDD leaves references to the deleted record unchanged.
 
@@ -68,7 +74,7 @@ Success returns HTTP 204 with no body. The editor closes the record and its chil
 
 Each record panel tracks its own changes. When a panel has edits, the checkmark in its bottom toolbar saves them and the cross discards them. Other open panels keep their drafts. Navigation that closes a panel with unsaved changes offers **Discard changes** and **Keep editing**. A reload or a jump to another site uses the browser's unsaved-changes warning.
 
-Existing record inputs include an `attrUID`. The `readonly` flag applies to the ID and fields fixed by a predefined item's metadata. The editor requires input when an attribute declares `required: true` or belongs to a unique index and omits `required`. This includes each attribute in a compound unique index. Set `required: false` to allow empty input. Submitting an empty value for a required input produces a field error.
+Existing record inputs include an `attrUID`. The `readonly` flag applies to the ID, fields fixed by a predefined item's metadata and fields restricted by editor access. The editor requires input when an attribute declares `required: true` or belongs to a unique index and omits `required`. This includes each attribute in a compound unique index. Set `required: false` to allow empty input. Submitting an empty value for a required input produces a field error.
 
 Existing records use the usual editing rules for both timestamps. MDD preserves an explicit change to `created` and refreshes `updated` before `OnCommit` unless metadata fixes its value.
 
@@ -98,10 +104,12 @@ The response contains an `items` list with string `id` values and display labels
 
 ### Updating existing records
 
-`POST /api/attributes` accepts a `multipart/form-data` body up to 32 MiB. Each part name is an attribute UID in the form `model_path-id-attribute`. A request can contain one part per attribute across any number of existing records. Send a file part for a `file` field. A scalar `binary` field accepts a hex text part or a raw file part. Use text parts for all other fields, including reference IDs and JSON arrays for collections. An empty text part clears a file or binary field. Fields omitted from the request keep their values.
+`POST /api/attributes?path=/user/3/` requires the panel path for each updated record. Repeat `path` once per record for a batch. Use the actual panel path, including the parent records and related sets. The server resolves each path, checks set membership and permissions, and matches attribute UIDs to the resulting records. Missing paths, duplicate records and mismatched UIDs return HTTP 400.
+
+The request accepts a `multipart/form-data` body up to 32 MiB. Each part name is an attribute UID in the form `model_path-id-attribute`. A request can contain one part per attribute across any number of existing records. Send a file part for a `file` field. A scalar `binary` field accepts a hex text part or a raw file part. Use text parts for all other fields, including reference IDs and JSON arrays for collections. An empty text part clears a file or binary field. Fields omitted from the request keep their values.
 
 ```sh
-curl http://127.0.0.1:8080/api/attributes \
+curl 'http://127.0.0.1:8080/api/attributes?path=/user/3/&path=/user/3/orders/201/' \
   -F 'user-3-name=Maya Chen' \
   -F 'user-3-avatar=@avatar.png' \
   -F 'order-201-paid=true'

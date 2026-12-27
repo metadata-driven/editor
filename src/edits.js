@@ -68,7 +68,9 @@ export function usePanelEdits() {
     try {
       const form = new FormData();
       for (const [uid, value] of drafts) form.append(uid, value);
-      const url = createModel ? "/api/records?" + new URLSearchParams({ model: createModel }) : "/api/attributes";
+      const url = createModel
+        ? "/api/records?" + new URLSearchParams({ model: createModel })
+        : "/api/attributes?" + new URLSearchParams({ path });
       const response = await fetch(url, { method: "POST", body: form });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) {

@@ -32,14 +32,13 @@ var robots []byte
 type dataContext interface {
 	Meta() meta.Config
 	NewSet(name string) *mdd.ObjectSet
-	AttrByUID(uid string) *mdd.Attribute
 }
 
-// WebEditorContext optionally supplies extra panel items and toolbar actions.
+// EditorContext optionally supplies extra panel items and toolbar actions.
 // On a request context, subName is empty for the root or names a model.
 // On a record, subName is empty for the record or names a set attribute.
-type WebEditorContext interface {
-	WebEditorElements(subName string) js.Object
+type EditorContext interface {
+	EditorElements(subName string) js.Object
 }
 
 type navigator struct {
@@ -97,7 +96,7 @@ func NewHandler[C any, P interface {
 	if err := editor.executeReadOnly(context.Background(), func(ctx dataContext) {
 		auth, authErr = readBasicAuth(ctx.Meta().Raw())
 	}); err != nil {
-		return nil, fmt.Errorf("read web editor metadata: %w", err)
+		return nil, fmt.Errorf("read editor metadata: %w", err)
 	}
 	if authErr != nil {
 		return nil, authErr

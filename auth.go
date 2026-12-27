@@ -13,13 +13,17 @@ import (
 type basicAuth map[string][sha256.Size]byte
 
 func readBasicAuth(raw js.Object) (basicAuth, error) {
-	value, exists := raw["webeditor"]
+	// Never silently disable authentication when the configuration was not migrated.
+	if _, exists := raw["webeditor"]; exists {
+		return nil, fmt.Errorf("rename the webeditor section to editor")
+	}
+	value, exists := raw["editor"]
 	if !exists {
 		return nil, nil
 	}
 	editor, ok := value.(js.Object)
 	if !ok {
-		return nil, fmt.Errorf("webeditor must be a mapping")
+		return nil, fmt.Errorf("editor must be a mapping")
 	}
 	value, exists = editor["auth"]
 	if !exists {
@@ -27,22 +31,22 @@ func readBasicAuth(raw js.Object) (basicAuth, error) {
 	}
 	entries, ok := value.([]any)
 	if !ok || len(entries) == 0 {
-		return nil, fmt.Errorf("webeditor.auth must be a non-empty list")
+		return nil, fmt.Errorf("editor.auth must be a non-empty list")
 	}
 	credentials := make(basicAuth, len(entries))
 	for index, entry := range entries {
 		account, ok := entry.(js.Object)
 		if !ok || len(account) != 1 {
-			return nil, fmt.Errorf("webeditor.auth[%d] must map one username to a credential", index)
+			return nil, fmt.Errorf("editor.auth[%d] must map one username to a credential", index)
 		}
 		for name, value := range account {
 			credential, _ := value.(string)
 			password, basic := strings.CutPrefix(credential, "basic:")
 			if strings.TrimSpace(name) == "" || strings.Contains(name, ":") || !basic || strings.TrimSpace(password) == "" {
-				return nil, fmt.Errorf("webeditor.auth[%d] must have a valid username and a non-empty basic password", index)
+				return nil, fmt.Errorf("editor.auth[%d] must have a valid username and a non-empty basic password", index)
 			}
 			if _, duplicate := credentials[name]; duplicate {
-				return nil, fmt.Errorf("webeditor.auth[%d] repeats a username", index)
+				return nil, fmt.Errorf("editor.auth[%d] repeats a username", index)
 			}
 			credentials[name] = sha256.Sum256([]byte(password))
 		}

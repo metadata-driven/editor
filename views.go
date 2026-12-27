@@ -24,6 +24,15 @@ const (
 	maxPageLimit     = 200
 )
 
+type panelTarget struct {
+	access  Access
+	record  mdd.Object
+	records *mdd.ObjectSet
+	label   itemContent
+	owner   any
+	subName string
+}
+
 type pageRequest struct {
 	limit  int
 	cursor string
@@ -137,13 +146,22 @@ func readPageRequest(params url.Values) (pageRequest, error) {
 func resolve(ctx dataContext, address string, parts []string, page pageRequest) *panel {
 	config := ctx.Meta()
 	if len(parts) == 0 {
+		if !accessFor(ctx, "").allows(Read) {
+			denyAccess()
+		}
 		description := config.Revision().String()
 		if text := strings.TrimSpace(config.Description()); text != "" {
 			description = text + " — " + description
 		}
 		result := newPanel(address, config.Title(), description, projectIcon(config), "models")
-		result.Intro = strings.TrimSpace(config.Raw().GetObj("webeditor").GetStr("intro"))
-		models, next := slicePage(config.Models(), page, meta.Model.Name)
+		result.Intro = strings.TrimSpace(config.Raw().GetObj("editor").GetStr("intro"))
+		var visible []meta.Model
+		for _, model := range config.Models() {
+			if accessFor(ctx, model.Name()).allows(Read) {
+				visible = append(visible, model)
+			}
+		}
+		models, next := slicePage(visible, page, meta.Model.Name)
 		result.NextCursor = next
 		for _, model := range models {
 			row := collectionLabel(model)
@@ -160,7 +178,7 @@ func resolve(ctx dataContext, address string, parts []string, page pageRequest) 
 		return nil
 	}
 	if target.record != nil {
-		result := recordPanel(ctx, address, target.record)
+		result := recordPanel(ctx, address, target)
 		if result.CreateModel == "" {
 			result.addElements(target.record, "", true)
 		}
@@ -169,7 +187,7 @@ func resolve(ctx dataContext, address string, parts []string, page pageRequest) 
 
 	label := target.label
 	result := newPanel(address, label.Title, label.Description, label.Icon, "collection")
-	if len(parts) == 1 {
+	if len(parts) == 1 && target.newRecord(ctx) != nil {
 		result.CreatePath = address + "new/"
 	}
 	result.Items, result.NextCursor = recordPage(target.records, page, func(record mdd.Object) element {
@@ -180,14 +198,6 @@ func resolve(ctx dataContext, address string, parts []string, page pageRequest) 
 	})
 	result.addElements(target.owner, target.subName, page.cursor == "")
 	return result
-}
-
-type panelTarget struct {
-	record  mdd.Object
-	records *mdd.ObjectSet
-	label   itemContent
-	owner   any
-	subName string
 }
 
 func editorModel(ctx dataContext, name string) meta.Model {
@@ -206,13 +216,37 @@ func automaticTimestamp(attr meta.Attribute) bool {
 	return attr.IsCreated() || attr.IsUpdated()
 }
 
-// Resolve the same owner and collection membership for panels, lookups and deletions.
+// Check the same defaults for the Add button, the form and the actual creation.
+func (t *panelTarget) newRecord(ctx dataContext) *panelTarget {
+	if !t.access.allows(Read | Create) {
+		return nil
+	}
+	record := t.records.Add()
+	target := &panelTarget{record: record, access: t.access & accessFor(record, "")}
+	if !target.access.allows(Read | Create) {
+		return nil
+	}
+	for _, field := range record.Attrs() {
+		attr := field.Meta()
+		if creationField(attr) && attr.Required() && !automaticTimestamp(attr) &&
+			emptyInputValue(attr.Type(), attr.DefaultValue()) && !target.canEdit(ctx, field) {
+			return nil
+		}
+	}
+	return target
+}
+
+// Resolve the same owner, permissions and collection membership for all editor endpoints.
 func resolveTarget(ctx dataContext, parts []string) *panelTarget {
 	if len(parts) == 0 {
 		return nil
 	}
 	model := editorModel(ctx, parts[0])
 	if model == nil {
+		return nil
+	}
+	access := modelAccess(ctx, model)
+	if !access.allows(Read) {
 		return nil
 	}
 	label := collectionLabel(model)
@@ -222,10 +256,11 @@ func resolveTarget(ctx dataContext, parts []string) *panelTarget {
 
 	for index := 1; ; index += 2 {
 		if index == len(parts) {
-			return &panelTarget{records: records, label: label, owner: owner, subName: subName}
+			return &panelTarget{access: access, records: records, label: label, owner: owner, subName: subName}
 		}
 		if index == 1 && len(parts) == 2 && parts[index] == "new" {
-			return &panelTarget{record: records.Add()}
+			target := panelTarget{access: access, records: records}
+			return target.newRecord(ctx)
 		}
 
 		id, err := strconv.ParseInt(parts[index], 10, 64)
@@ -252,8 +287,13 @@ func resolveTarget(ctx dataContext, parts []string) *panelTarget {
 		if record == nil {
 			return nil
 		}
+		access &= accessFor(record, "")
+		if !access.allows(Read) {
+			return nil
+		}
+		target := &panelTarget{access: access, record: record}
 		if index+1 == len(parts) {
-			return &panelTarget{record: record}
+			return target
 		}
 
 		field := record.Attr(parts[index+1])
@@ -262,6 +302,10 @@ func resolveTarget(ctx dataContext, parts []string) *panelTarget {
 		}
 		attr := field.Meta()
 		if setTarget(attr) == nil {
+			return nil
+		}
+		access = target.fieldAccess(ctx, field)
+		if !access.allows(Read) {
 			return nil
 		}
 		records = field.ObjectSet()
@@ -275,11 +319,11 @@ func resolveTarget(ctx dataContext, parts []string) *panelTarget {
 }
 
 func (p *panel) addElements(owner any, subName string, includeItems bool) {
-	provider, ok := owner.(WebEditorContext)
+	provider, ok := owner.(EditorContext)
 	if !ok {
 		return
 	}
-	raw := provider.WebEditorElements(subName)
+	raw := provider.EditorElements(subName)
 	if len(raw) == 0 {
 		return
 	}
@@ -292,7 +336,7 @@ func (p *panel) addElements(owner any, subName string, includeItems bool) {
 		err = json.Unmarshal(data, &extra)
 	}
 	if err != nil {
-		log.Printf("Read WebEditorElements for %q: %v", p.Path, err)
+		log.Printf("Read EditorElements for %q: %v", p.Path, err)
 		return
 	}
 	if includeItems {
@@ -330,24 +374,40 @@ func recordPage[T any](set *mdd.ObjectSet, page pageRequest, item func(mdd.Objec
 			remaining = count
 		}
 	}
-	limit := int64(page.limit)
-	if remaining > 0 {
-		limit = min(limit, remaining)
+	items := make([]T, 0, page.limit)
+	// Advance past hidden rows without exposing their IDs in the cursor.
+	// The query limit counts all rows, including hidden ones.
+	for {
+		limit := int64(page.limit)
+		if remaining > 0 {
+			limit = min(limit, remaining)
+		}
+		var scanned, lastID int64
+		for record := range set.SetLimit(limit).All() {
+			scanned++
+			lastID = record.ID()
+			if !accessFor(record, "").allows(Read) {
+				continue
+			}
+			items = append(items, item(record))
+			if len(items) == page.limit {
+				if remaining == 0 {
+					return items, strconv.FormatInt(lastID, 10)
+				}
+				if scanned == remaining {
+					return items, ""
+				}
+				return items, fmt.Sprintf("%d:%d", lastID, remaining-scanned)
+			}
+		}
+		if scanned < limit || scanned == remaining {
+			return items, ""
+		}
+		if remaining > 0 {
+			remaining -= scanned
+		}
+		set.SetCursor(lastID)
 	}
-	items := make([]T, 0, limit)
-	var lastID int64
-	set.SetLimit(limit).Fetch(func(record mdd.Object) {
-		items = append(items, item(record))
-		lastID = record.ID()
-	})
-	if int64(len(items)) < limit || limit == remaining {
-		return items, ""
-	}
-	if remaining > 0 {
-		// Preserve the metadata limit across requests without rereading the prefix.
-		return items, fmt.Sprintf("%d:%d", lastID, remaining-limit)
-	}
-	return items, strconv.FormatInt(lastID, 10)
 }
 
 func slicePage[T any](items []T, page pageRequest, key func(T) string) ([]T, string) {
@@ -364,7 +424,8 @@ func slicePage[T any](items []T, page pageRequest, key func(T) string) ([]T, str
 	return items[:page.limit], key(items[page.limit-1])
 }
 
-func recordPanel(ctx dataContext, address string, record mdd.Object) *panel {
+func recordPanel(ctx dataContext, address string, target *panelTarget) *panel {
+	record := target.record
 	var result *panel
 	isNew := record.IsNew()
 	if isNew {
@@ -374,7 +435,7 @@ func recordPanel(ctx dataContext, address string, record mdd.Object) *panel {
 	} else {
 		label := recordItem(record)
 		result = newPanel(address, label.Title, label.Description, firstText(label.Icon, "layers"), "record")
-		result.CanDelete = !record.IsPredefined()
+		result.CanDelete = target.access.allows(Delete) && !record.IsPredefined()
 	}
 	now := time.Now()
 	for _, field := range record.Attrs() {
@@ -383,9 +444,12 @@ func recordPanel(ctx dataContext, address string, record mdd.Object) *panel {
 		if isNew && !creationField(attr) {
 			continue
 		}
+		access := target.fieldAccess(ctx, field)
+		if !access.allows(Read) {
+			continue
+		}
 		if info.Set {
-			target := info.Model
-			if target == nil {
+			if info.Model == nil {
 				continue
 			}
 			result.Items = append(result.Items, element{"row", attributes{
@@ -393,7 +457,7 @@ func recordPanel(ctx dataContext, address string, record mdd.Object) *panel {
 				itemContent: itemContent{
 					Title:       attr.Title(),
 					Description: attr.Description(),
-					Icon:        firstText(attr.Icon(), collectionLabel(target).Icon),
+					Icon:        firstText(attr.Icon(), collectionLabel(info.Model).Icon),
 					Location:    address + attr.Name() + "/",
 				},
 			}})
@@ -423,7 +487,7 @@ func recordPanel(ctx dataContext, address string, record mdd.Object) *panel {
 		} else {
 			value.Value, value.Tone = displayValue(info, data)
 		}
-		value.Input = inputFor(field, data, selected, !field.Writable() || (isNew && automatic))
+		value.Input = inputFor(field, data, selected, !access.canEdit(field, isNew))
 		item := element{"input", value}
 		if attr.Name() == "id" {
 			result.Items = slices.Insert(result.Items, 0, item)

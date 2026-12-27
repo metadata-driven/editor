@@ -56,7 +56,7 @@ func (n navigator) serveLookup(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		field := target.record.Attr(request.Attribute)
-		if field == nil || !field.Writable() {
+		if field == nil || !target.canEdit(ctx, field) {
 			return
 		}
 		info := field.Meta().Type()
@@ -72,23 +72,32 @@ func (n navigator) serveLookup(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
+		var drafts []pendingEdit
 		if field.Meta().LookupQuery() != "" {
 			for name, text := range request.Values {
 				input := target.record.Attr(name)
-				if input == nil || !input.Writable() || input.Meta().Type().IsFile() {
+				if input == nil || input.Meta().Type().IsFile() || !target.canEdit(ctx, input) {
 					panic(mdd.NewHTTPError(http.StatusBadRequest, "Invalid lookup input."))
-				}
-				if target.record.IsNew() && automaticTimestamp(input.Meta()) {
-					continue
 				}
 				value, err := parseEditValue(ctx, input.Meta().Type(), text)
 				if err != nil {
 					panic(mdd.NewHTTPError(http.StatusUnprocessableEntity, input.Meta().Title()+": "+err.Error()))
 				}
-				input.SetValue(value)
+				drafts = append(drafts, pendingEdit{name, input, value})
 			}
 		}
-		result.Items, result.NextCursor = recordPage(field.Lookup(), page, recordItem)
+		// Drafts only affect the lookup query. Evaluate permissions and labels
+		// against the original objects, including self-references.
+		originals := make([]any, len(drafts))
+		for i, draft := range drafts {
+			originals[i] = target.record.Get(draft.key)
+			draft.field.SetValue(draft.value)
+		}
+		choices := field.Lookup()
+		for i, draft := range drafts {
+			draft.field.SetValue(originals[i])
+		}
+		result.Items, result.NextCursor = recordPage(choices, page, recordItem)
 	})
 	if err != nil {
 		log.Printf("Read lookup %q: %v", request.Attribute, err)
@@ -112,19 +121,8 @@ func enumItem(item meta.EnumItem) listItem {
 }
 
 func referenceSelection(ctx dataContext, info meta.TypeInfo, data any) []listItem {
-	if data == nil {
-		return nil
-	}
-	values := []any{data}
-	if info.Collection {
-		values, _ = data.([]any)
-	}
 	var selected []listItem
-	for _, value := range values {
-		id, err := strconv.ParseInt(fmt.Sprint(value), 10, 64)
-		if err != nil || id <= 0 {
-			continue
-		}
+	for _, id := range referenceIDs(info, data) {
 		if info.IsEnum() {
 			if item := info.Enum.ItemByID(id); item != nil {
 				selected = append(selected, enumItem(item))
@@ -138,4 +136,22 @@ func referenceSelection(ctx dataContext, info meta.TypeInfo, data any) []listIte
 		selected = append(selected, listItem{ID: key, itemContent: itemContent{Title: "#" + key}})
 	}
 	return selected
+}
+
+func referenceIDs(info meta.TypeInfo, data any) []int64 {
+	if data == nil {
+		return nil
+	}
+	values := []any{data}
+	if info.Collection {
+		values, _ = data.([]any)
+	}
+	ids := make([]int64, 0, len(values))
+	for _, value := range values {
+		id, err := strconv.ParseInt(fmt.Sprint(value), 10, 64)
+		if err == nil && id > 0 {
+			ids = append(ids, id)
+		}
+	}
+	return ids
 }

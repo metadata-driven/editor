@@ -6,7 +6,7 @@ revision: 1.1.1
 
 name: addressbook
 title: Address book
-webeditor:
+editor:
   intro: Open Contacts to add a person or change their team.
 
 sources:
@@ -43,3 +43,7 @@ models:
     to_title: '{{name}}'
     attrs:
       - {name: name, title: Name, type: string(50), required: true, default_value: New team}
+      - name: contacts
+        title: Contacts
+        type: set<contact>
+        query: 'from(contacts) where(team={{id}})'

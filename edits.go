@@ -27,6 +27,12 @@ const maxEditBody = 32 << 20
 
 var textLineEndings = strings.NewReplacer("\r\n", "\n", "\r", "\n")
 
+type pendingEdit struct {
+	key   string
+	field *mdd.Attribute
+	value any
+}
+
 type editInput struct {
 	AttributePath string        `json:"attributePath,omitempty"`
 	UID           string        `json:"attrUID,omitempty"`
@@ -159,12 +165,6 @@ func emptyInputValue(info meta.TypeInfo, value any) bool {
 	}
 }
 
-type pendingEdit struct {
-	key   string
-	field *mdd.Attribute
-	value any
-}
-
 func (n navigator) createRecord(w http.ResponseWriter, r *http.Request) {
 	name := r.URL.Query().Get("model")
 	if name == "" {
@@ -184,6 +184,9 @@ func (n navigator) deleteRecord(w http.ResponseWriter, r *http.Request) {
 		target := resolveTarget(ctx, parts)
 		if target == nil || target.record == nil {
 			panic(mdd.NewNotFoundError("This record is not available."))
+		}
+		if !target.access.allows(Delete) {
+			denyAccess()
 		}
 		target.record.Delete()
 	}); err != nil {
@@ -245,15 +248,19 @@ func (n navigator) saveForm(w http.ResponseWriter, r *http.Request, createModel 
 	var id string
 	invalidForm := mdd.NewHTTPError(http.StatusUnprocessableEntity, "Correct the highlighted fields and try again.")
 	err = n.execute(r.Context(), func(ctx dataContext) {
-		var model meta.Model
+		var collection *panelTarget
+		var targets map[string]*panelTarget
 		var attrs map[string]meta.Attribute
 		if createModel != "" {
-			model = editorModel(ctx, createModel)
-			if model == nil {
+			collection = resolveTarget(ctx, []string{createModel})
+			if collection == nil {
 				panic(mdd.NewNotFoundError("This model is not available."))
 			}
+			if !collection.access.allows(Create) {
+				denyAccess()
+			}
 			attrs = make(map[string]meta.Attribute)
-			for _, attr := range model.Attrs() {
+			for _, attr := range collection.records.Model().Attrs() {
 				name := attr.Name()
 				if !creationField(attr) {
 					continue
@@ -264,11 +271,13 @@ func (n navigator) saveForm(w http.ResponseWriter, r *http.Request, createModel 
 					fields[name] = "This field is required."
 				}
 			}
+		} else {
+			targets = updateTargets(ctx, r.URL.Query()["path"])
 		}
 		for _, key := range keys {
 			var field *mdd.Attribute
 			var attr meta.Attribute
-			if model != nil {
+			if collection != nil {
 				attr = attrs[key]
 				if attr == nil {
 					fields[key] = "This attribute cannot be set on a new record."
@@ -278,14 +287,22 @@ func (n navigator) saveForm(w http.ResponseWriter, r *http.Request, createModel 
 					continue
 				}
 			} else {
-				field = ctx.AttrByUID(key)
-				if field == nil {
+				index := strings.LastIndexByte(key, '-')
+				if index <= 0 || targets[key[:index]] == nil {
+					panic(mdd.NewHTTPError(http.StatusBadRequest, "Attribute UID does not match a record path."))
+				}
+				target := targets[key[:index]]
+				field = target.record.Attr(key[index+1:])
+				if field == nil || field.UID() != key {
 					fields[key] = "This attribute or record does not exist."
 					continue
 				}
 				if !field.Writable() {
 					fields[key] = "This attribute is read-only."
 					continue
+				}
+				if !target.fieldAccess(ctx, field).allows(Read | Write) {
+					denyAccess()
 				}
 				attr = field.Meta()
 			}
@@ -313,21 +330,34 @@ func (n navigator) saveForm(w http.ResponseWriter, r *http.Request, createModel 
 			}
 			edits = append(edits, pendingEdit{key, field, value})
 		}
+		var created *panelTarget
+		if collection != nil {
+			// Resolve references before Add: a database read can flush a pending new record.
+			created = collection.newRecord(ctx)
+			if created == nil {
+				denyAccess()
+			}
+			for _, key := range keys {
+				if attr := attrs[key]; attr == nil || automaticTimestamp(attr) {
+					continue
+				}
+				field := created.record.Attr(key)
+				if !created.canEdit(ctx, field) {
+					denyAccess()
+				}
+			}
+		}
 		if len(fields) != 0 {
 			panic(invalidForm)
 		}
-		var record mdd.Object
-		if model != nil {
-			record = ctx.NewSet(model.SetName()).Add()
-		}
 		for _, edit := range edits {
-			if record != nil {
-				edit.field = record.Attr(edit.key)
+			if created != nil {
+				edit.field = created.record.Attr(edit.key)
 			}
 			edit.field.SetValue(edit.value)
 		}
-		if record != nil {
-			id = strconv.FormatInt(record.ID(), 10)
+		if created != nil {
+			id = strconv.FormatInt(created.record.ID(), 10)
 		}
 	})
 	if errors.Is(err, invalidForm) {
@@ -349,6 +379,33 @@ func (n navigator) saveForm(w http.ResponseWriter, r *http.Request, createModel 
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]int{"updated": len(edits)})
+}
+
+// Match each UID to its actual panel path, including all related set restrictions.
+func updateTargets(ctx dataContext, paths []string) map[string]*panelTarget {
+	if len(paths) == 0 {
+		panic(mdd.NewHTTPError(http.StatusBadRequest, "Provide a record path."))
+	}
+	targets := make(map[string]*panelTarget, len(paths))
+	for _, path := range paths {
+		_, parts := panelPath(path)
+		if len(parts) == 0 || len(parts)%2 != 0 || parts[len(parts)-1] == "new" {
+			panic(mdd.NewHTTPError(http.StatusBadRequest, "Provide an existing record path."))
+		}
+		target := resolveTarget(ctx, parts)
+		if target == nil {
+			panic(mdd.NewNotFoundError("This record is not available."))
+		}
+		if !target.access.allows(Write) {
+			denyAccess()
+		}
+		uid := target.record.UID()
+		if targets[uid] != nil {
+			panic(mdd.NewHTTPError(http.StatusBadRequest, "Provide only one path per record."))
+		}
+		targets[uid] = target
+	}
+	return targets
 }
 
 func parseUpload(info meta.TypeInfo, header *multipart.FileHeader) (any, error) {
@@ -471,8 +528,11 @@ func parseScalar(ctx dataContext, info meta.TypeInfo, text string) (any, error) 
 			}
 			return nil, errors.New("Choose an available option.")
 		}
-		if info.IsModel() && id != 0 && ctx.NewSet(info.Model.Path()).Get(id).Deleted() {
-			return nil, errors.New("The referenced record does not exist.")
+		if info.IsModel() && id != 0 {
+			record := ctx.NewSet(info.Model.Path()).Get(id)
+			if !modelAccess(ctx, info.Model).allows(Read) || record.Deleted() || !accessFor(record, "").allows(Read) {
+				return nil, errors.New("The referenced record is not available.")
+			}
 		}
 		return id, nil
 	case meta.TypeBool:

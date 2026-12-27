@@ -1,21 +1,13 @@
-import React, { useEffect } from "react";
-import {
-  AlignLeft, ArrowLeft, ArrowUpRight, AtSign, Bell, Calendar, Check, ChevronDown, CircleCheck, Clock, Globe2,
-  Hash, Layers, Link2, List, Play, Plus, Receipt, RefreshCw, Shield, ShoppingBag, SlidersHorizontal,
-  Tag, Trash2, UserRound, UsersRound, Wallet, X,
-} from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { Glyph, iconName } from "./Glyph.jsx";
 
-const icons = {
-  "align-left": AlignLeft, "arrow-left": ArrowLeft, "arrow-up-right": ArrowUpRight, "at-sign": AtSign, bell: Bell,
-  calendar: Calendar, check: Check, "chevron-down": ChevronDown, "circle-check": CircleCheck, clock: Clock,
-  globe: Globe2, hash: Hash, layers: Layers, link: Link2, list: List, play: Play, plus: Plus,
-  receipt: Receipt, refresh: RefreshCw, shield: Shield, users: UsersRound,
-  "shopping-bag": ShoppingBag, sliders: SlidersHorizontal, tag: Tag, trash: Trash2,
-  user: UserRound, wallet: Wallet, x: X,
-};
+// Keep the order stable so -rand-icon() keeps its assignments.
+const seededIconNames = [
+  "align-left", "arrow-left", "arrow-up-right", "at-sign", "bell", "calendar", "check", "chevron-down",
+  "circle-check", "clock", "earth", "hash", "layers", "link-2", "play", "plus", "receipt", "refresh-cw",
+  "shield", "users-round", "shopping-bag", "sliders-horizontal", "tag", "trash-2", "user-round", "wallet", "x",
+];
 
-// Keep seeded icon assignments stable when adding group icons.
-const iconNames = Object.keys(icons).filter((name) => name !== "list");
 const colors = [
   "#ee0700", "#fa0003", "#ee0065", "#e100ec", "#6c00eb", "#2402eb", "#005aee",
   "#729de5", "#00b1ec", "#86ece0", "#00f48c", "#00d12d", "#f1f000", "#ffd752",
@@ -28,6 +20,50 @@ const styleProperties = new Set([
   "textShadow", "boxShadow", "lineHeight", "letterSpacing",
   "width", "height", "minWidth", "minHeight", "maxWidth", "maxHeight", "top", "right", "bottom", "left",
 ]);
+
+export function Icon({ src, className = "row-icon" }) {
+  if (typeof src !== "string" || !src.trim()) return null;
+  return <IconLayer layer={parseIcon(src)} className={className} />;
+}
+
+export function Favicon({ src }) {
+  const { text, style } = parseIcon(typeof src === "string" ? src : "");
+  const name = iconName(text);
+  const [glyph, setGlyph] = useState(null);
+
+  useEffect(() => {
+    if (!text || (name && !glyph)) return;
+    const colors = document.createElement("span").style;
+    for (const property of ["color", "background", "backgroundColor"]) {
+      if (style[property]) colors[property] = style[property];
+    }
+    const theme = getComputedStyle(document.documentElement);
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 64 64");
+    svg.setAttribute("width", "64");
+    svg.setAttribute("height", "64");
+    svg.setAttribute("color", colors.color || theme.getPropertyValue("--muted").trim());
+    const circle = document.createElementNS(svg.namespaceURI, "circle");
+    circle.setAttribute("cx", "32");
+    circle.setAttribute("cy", "32");
+    circle.setAttribute("r", "32");
+    circle.setAttribute("fill", colors.backgroundColor || theme.getPropertyValue("--icon-background").trim());
+    svg.append(circle);
+    svg.append(name ? glyph.cloneNode(true) : faviconText(text));
+
+    const link = document.createElement("link");
+    link.rel = "icon";
+    link.type = "image/svg+xml";
+    link.sizes.add("any");
+    link.href = "data:image/svg+xml," + encodeURIComponent(new XMLSerializer().serializeToString(svg));
+    document.head.append(link);
+    return () => link.remove();
+  }, [src, glyph]);
+
+  return name ? (
+    <span hidden><Glyph key={name} name={name} ref={setGlyph} x="12" y="12" width="40" height="40" /></span>
+  ) : null;
+}
 
 function seededChoice(items, expression) {
   // Use the same hash as godb so an existing color expression keeps its color.
@@ -43,7 +79,7 @@ function iconValue(value) {
   if (!expression) return value;
   const [, operation, argument] = expression;
   if (operation === "rand-color") return seededChoice(colors, value);
-  if (operation === "rand-icon") return seededChoice(iconNames, value);
+  if (operation === "rand-icon") return seededChoice(seededIconNames, value);
 
   const first = graphemes.segment(argument)[Symbol.iterator]().next().value?.segment ?? "";
   return operation === "char-up" ? first.toUpperCase() : first;
@@ -58,6 +94,11 @@ function applyPart(layer, part) {
   if (!value) return;
   if (/^(?:https?:|\/)/i.test(value)) {
     layer.style.backgroundImage = `url(${JSON.stringify(value)})`;
+    return;
+  }
+
+  if (iconName(value)) {
+    layer.text = value;
     return;
   }
 
@@ -107,10 +148,8 @@ function parseIcon(source) {
 }
 
 function IconContent({ text }) {
-  if (Object.hasOwn(icons, text)) {
-    const Glyph = icons[text];
-    return <Glyph className="icon-glyph" size="1em" strokeWidth={1.75} />;
-  }
+  const name = iconName(text);
+  if (name) return <Glyph name={name} className="icon-glyph" />;
   const decoded = text.replace(/\\u(f[0-4][\da-f]{2})/gi, (_, code) => String.fromCodePoint(parseInt(code, 16)));
   return decoded.split(/([\uF000-\uF4FF]+)/).map((part, index) => (
     index % 2 === 0 ? part : <span key={index} className="icon-legacy">{part}</span>
@@ -128,52 +167,19 @@ function IconLayer({ layer, className }) {
   );
 }
 
-export function Icon({ src, className = "row-icon" }) {
-  if (typeof src !== "string" || !src.trim()) return null;
-  return <IconLayer layer={parseIcon(src)} className={className} />;
-}
-
-export function Favicon({ src }) {
-  useEffect(() => {
-    if (typeof src !== "string" || !src.trim()) return;
-
-    const { text, style } = parseIcon(src);
-    const colors = document.createElement("span").style;
-    for (const [property, value] of Object.entries(style)) {
-      if (property === "color" || property === "background" || property === "backgroundColor") {
-        colors[property] = value;
-      }
-    }
-
-    const theme = getComputedStyle(document.documentElement);
-    const fontFamily = "system-ui, sans-serif";
-    const fontWeight = 600;
-    const fontSize = 42;
-    const svg = new DOMParser().parseFromString(`
-      <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
-        <circle cx="32" cy="32" r="32"/>
-        <text x="32" y="32" text-anchor="middle" dominant-baseline="central" xml:space="preserve"
-          font-family="${fontFamily}" font-size="${fontSize}" font-weight="${fontWeight}"/>
-      </svg>`, "image/svg+xml").documentElement;
-    const [circle, label] = svg.children;
-    circle.setAttribute("fill", colors.backgroundColor || theme.getPropertyValue("--icon-background").trim());
-    label.setAttribute("fill", colors.color || theme.getPropertyValue("--muted").trim());
-    label.textContent = text;
-    const context = document.createElement("canvas").getContext("2d");
-    if (context) {
-      context.font = `${fontWeight} ${fontSize}px ${fontFamily}`;
-      const width = context.measureText(text).width;
-      if (width > 52) label.setAttribute("font-size", String(fontSize * 52 / width));
-    }
-
-    const link = document.createElement("link");
-    link.rel = "icon";
-    link.type = "image/svg+xml";
-    link.sizes.add("any");
-    link.href = "data:image/svg+xml," + encodeURIComponent(new XMLSerializer().serializeToString(svg));
-    document.head.append(link);
-    return () => link.remove();
-  }, [src]);
-
-  return null;
+function faviconText(text) {
+  const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+  label.setAttribute("x", "32");
+  label.setAttribute("y", "32");
+  label.setAttribute("fill", "currentColor");
+  label.setAttribute("text-anchor", "middle");
+  label.setAttribute("dominant-baseline", "central");
+  label.setAttribute("font-family", "system-ui, sans-serif");
+  label.setAttribute("font-weight", "600");
+  label.textContent = text;
+  const context = document.createElement("canvas").getContext("2d");
+  if (context) context.font = "600 42px system-ui, sans-serif";
+  const width = context?.measureText(text).width ?? 0;
+  label.setAttribute("font-size", String(width > 52 ? 42 * 52 / width : 42));
+  return label;
 }
