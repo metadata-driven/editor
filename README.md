@@ -54,6 +54,8 @@ editor:
 
 Each entry maps one username to a `basic:` credential. Serve the editor over HTTPS when exposing it through a reverse proxy. `GET` and `HEAD` requests to `/robots.txt` are public. If `editor.auth` is omitted, the editor applies no authentication of its own.
 
+Use `editor.Username(ctx)` in a context method or `editor.Username(u.Context())` on a generated model to read the username verified for this request. It returns an empty string when Basic authentication is disabled or the context is outside an authenticated editor request. The editor stores only the verified name in the request context.
+
 ### Experimental editor access
 
 Implement the optional `editor.EditorAccess` interface on the application context, a registered model type, or both. Each receiver without this method grants `editor.Full`. Only the editor calls this method. Other MDD code and storage operations are unaffected.

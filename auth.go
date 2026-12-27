@@ -1,6 +1,7 @@
 package editor
 
 import (
+	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"fmt"
@@ -11,6 +12,15 @@ import (
 )
 
 type basicAuth map[string][sha256.Size]byte
+
+type usernameKey struct{}
+
+// Username returns the name verified by the editor's Basic authentication.
+// It returns an empty string outside an authenticated editor request.
+func Username(ctx context.Context) string {
+	name, _ := ctx.Value(usernameKey{}).(string)
+	return name
+}
 
 func readBasicAuth(raw js.Object) (basicAuth, error) {
 	// Never silently disable authentication when the configuration was not migrated.
@@ -68,6 +78,7 @@ func (auth basicAuth) wrap(next http.Handler) http.Handler {
 			http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
 			return
 		}
-		next.ServeHTTP(w, r)
+		ctx := context.WithValue(r.Context(), usernameKey{}, user)
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
