@@ -112,13 +112,17 @@ func NewHandler[C any, P interface {
 	protect := http.NewCrossOriginProtection()
 	mux.Handle("POST /api/lookup", protect.Handler(http.HandlerFunc(editor.serveLookup)))
 	mux.Handle("POST /api/records", protect.Handler(http.HandlerFunc(editor.createRecord)))
+	mux.Handle("DELETE /api/records", protect.Handler(http.HandlerFunc(editor.deleteRecord)))
 	mux.Handle("POST /api/attributes", protect.Handler(http.HandlerFunc(editor.saveAttributes)))
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/panel":
 			w.Header().Set("Allow", "GET, HEAD")
 			writeError(w, http.StatusMethodNotAllowed, "This endpoint only supports GET and HEAD.")
-		case "/api/attributes", "/api/records", "/api/lookup":
+		case "/api/records":
+			w.Header().Set("Allow", "POST, DELETE")
+			writeError(w, http.StatusMethodNotAllowed, "This endpoint only supports POST and DELETE.")
+		case "/api/attributes", "/api/lookup":
 			w.Header().Set("Allow", "POST")
 			writeError(w, http.StatusMethodNotAllowed, "This endpoint only supports POST.")
 		default:

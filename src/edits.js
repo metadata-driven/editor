@@ -6,6 +6,7 @@ export const emptyEdit = { drafts: new Map(), fieldErrors: {}, error: "", saving
 export function usePanelEdits() {
   const [edits, setEdits] = useState({});
   const [revision, setRevision] = useState(0);
+  const [deleting, setDeleting] = useState(false);
   const nextRevision = useRef(0);
   const inFlight = useRef(new Set());
 
@@ -86,5 +87,26 @@ export function usePanelEdits() {
     }
   }
 
-  return { edits, revision, changeField, discard, save };
+  async function deleteRecord(path) {
+    if (deleting || inFlight.current.has(path)) return false;
+    inFlight.current.add(path);
+    setDeleting(true);
+    try {
+      const response = await fetch("/api/records?" + new URLSearchParams({ path }), { method: "DELETE" });
+      if (!response.ok) {
+        const { message } = await response.json().catch(() => ({}));
+        throw new Error(message || "The record could not be deleted.");
+      }
+      setRevision(++nextRevision.current);
+      return true;
+    } catch (failure) {
+      update(path, (edit) => ({ ...edit, error: failure.message }));
+      return false;
+    } finally {
+      inFlight.current.delete(path);
+      setDeleting(false);
+    }
+  }
+
+  return { edits, revision, changeField, discard, save, deleting, deleteRecord };
 }

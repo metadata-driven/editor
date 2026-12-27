@@ -174,6 +174,26 @@ func (n navigator) createRecord(w http.ResponseWriter, r *http.Request) {
 	n.saveForm(w, r, name)
 }
 
+func (n navigator) deleteRecord(w http.ResponseWriter, r *http.Request) {
+	address, parts := panelPath(r.URL.Query().Get("path"))
+	if len(parts) == 0 || len(parts)%2 != 0 || parts[len(parts)-1] == "new" {
+		writeError(w, http.StatusBadRequest, "Provide an existing record path.")
+		return
+	}
+	if err := n.execute(r.Context(), func(ctx dataContext) {
+		target := resolveTarget(ctx, parts)
+		if target == nil || target.record == nil {
+			panic(mdd.NewNotFoundError("This record is not available."))
+		}
+		target.record.Delete()
+	}); err != nil {
+		log.Printf("Delete record %q: %v", address, err)
+		writeExecutionError(w, err, "The record could not be deleted.")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (n navigator) saveAttributes(w http.ResponseWriter, r *http.Request) {
 	n.saveForm(w, r, "")
 }

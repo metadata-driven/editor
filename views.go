@@ -41,6 +41,7 @@ type panel struct {
 	NextCursor  string    `json:"nextCursor,omitempty"`
 	CreatePath  string    `json:"createPath,omitempty"`
 	CreateModel string    `json:"createModel,omitempty"`
+	CanDelete   bool      `json:"canDelete,omitempty"`
 }
 
 type element struct {
@@ -205,7 +206,7 @@ func automaticTimestamp(attr meta.Attribute) bool {
 	return attr.IsCreated() || attr.IsUpdated()
 }
 
-// Resolve the same owner and collection membership for panels and lookups.
+// Resolve the same owner and collection membership for panels, lookups and deletions.
 func resolveTarget(ctx dataContext, parts []string) *panelTarget {
 	if len(parts) == 0 {
 		return nil
@@ -373,6 +374,7 @@ func recordPanel(ctx dataContext, address string, record mdd.Object) *panel {
 	} else {
 		label := recordItem(record)
 		result = newPanel(address, label.Title, label.Description, firstText(label.Icon, "layers"), "record")
+		result.CanDelete = !record.IsPredefined()
 	}
 	now := time.Now()
 	for _, field := range record.Attrs() {

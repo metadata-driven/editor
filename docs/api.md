@@ -56,6 +56,14 @@ curl 'http://127.0.0.1:8080/api/records?model=user' \
 
 The server validates the submitted values and checks for missing required fields before calling `Add` in a writable execution. A validation failure returns HTTP 422 with `fields` keyed by attribute name. A successful creation returns HTTP 201 with a `Location` header and a body such as `{"id":"124","location":"/user/124/"}`. The editor refreshes the list and replaces the form URL with the saved record URL in browser history.
 
+## Deleting records
+
+Saved record panels include `canDelete: true` unless the record is predefined in metadata. The editor hides the delete button while the panel shows the save and discard buttons. After confirmation, the editor sends `DELETE /api/records?path=/user/3/` with the record panel's `path` and no body.
+
+The server resolves the path in a writable execution. For a related record such as `/user/3/orders/201/`, it checks membership in the related set, including filters and limits. It calls `Object.Delete()` on the record itself. MDD leaves references to the deleted record unchanged.
+
+Success returns HTTP 204 with no body. The editor closes the record and its child panels, refreshes the list and keeps drafts in panels that remain open. A collection or new record path returns HTTP 400, a missing record returns HTTP 404 and a predefined record returns HTTP 422. If deletion fails, the editor keeps the form and its drafts open.
+
 ## Editing attributes
 
 Each record panel tracks its own changes. When a panel has edits, the checkmark in its bottom toolbar saves them and the cross discards them. Other open panels keep their drafts. Navigation that closes a panel with unsaved changes offers **Discard changes** and **Keep editing**. A reload or a jump to another site uses the browser's unsaved-changes warning.

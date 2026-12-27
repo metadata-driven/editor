@@ -2,7 +2,7 @@
 
 [![Go Reference](https://pkg.go.dev/badge/github.com/metadata-driven/editor.svg)](https://pkg.go.dev/github.com/metadata-driven/editor)
 
-MDD Editor is a web interface for [MDD for Go](https://github.com/metadata-driven/mdd) applications. It builds lists, forms, and reference pickers from your [metadata](https://github.com/metadata-driven/spec). You can browse related records side by side, share links to individual records, and create or edit data using your application's validation and transaction logic.
+MDD Editor is a web interface for [MDD for Go](https://github.com/metadata-driven/mdd) applications. It builds lists, forms, and reference pickers from your [metadata](https://github.com/metadata-driven/spec). You can browse related records side by side, share links to individual records, and create, edit or delete records using your application's validation and transaction logic.
 
 The Go module includes the compiled frontend. Go 1.26 or newer is all you need to run it.
 
@@ -28,7 +28,7 @@ if err := editor.ListenAndServe(app, "127.0.0.1:8080"); err != nil {
 }
 ```
 
-**By default, anyone who can reach the editor can edit records.** Keep it on a trusted interface or configure authentication and HTTPS before exposing it to other users.
+**By default, anyone who can reach the editor can edit and delete records.** Keep it on a trusted interface or configure authentication and HTTPS before exposing it to other users.
 
 To use your own HTTP server, mount the handler at the origin root.
 
@@ -84,6 +84,8 @@ Each prefix in a URL has a panel. On desktop, the models panel starts at 13 rem 
 Drag a panel’s right edge to resize it, or focus the divider and use the left and right arrow keys. Double-click the divider or press Enter to restore the default. The browser remembers widths in `localStorage` by panel path, treating record IDs and `new` as the same placeholder. For example, `/user/1/` and `/user/2/` share a width, while `/user/` and `/user/1/orders/` each have their own.
 
 Record forms place labels beside their inputs when the form is at least 26 rem wide. Narrower forms stack labels above inputs. Hints and validation errors stay below the corresponding input.
+
+To delete a saved record, select the trash icon at the bottom of its panel and confirm **Delete**. The icon stays hidden while the panel has unsaved changes. The editor returns to the list after deletion. Deleting from a related list removes the record itself. New forms and records predefined in metadata have no delete button.
 
 Declare a group inside a model's `attrs` to show its fields in a collapsible section. See [the contact example](example/meta.yaml) for `group`, `title`, `icon`, `description` and nested `attrs`. Groups start collapsed. The browser remembers each group's state across records of the same model. Validation errors reveal the affected groups without changing that preference.
 

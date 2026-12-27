@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowUpRight, Check, ChevronRight, Layers, LoaderCircle, Plus, SearchX, X } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Check, ChevronRight, Layers, LoaderCircle, Plus, SearchX, Trash2, X } from "lucide-react";
 import { BinaryControl, Textarea } from "./controls.jsx";
 import { Favicon, Icon } from "./Icon.jsx";
 import { ResizablePanel } from "./ResizablePanel.jsx";
@@ -286,7 +286,7 @@ function Elements({ items, ...props }) {
   });
 }
 
-export function Panel({ location, parentLocation, selectedLocation, active, navigate, revision, edit, onLoad, onChange, onSave, onDiscard }) {
+export function Panel({ location, parentLocation, selectedLocation, active, navigate, revision, edit, onLoad, onChange, onSave, onDiscard, onDelete }) {
   const [panel, setPanel] = useState(null);
   const [error, setError] = useState("");
   const [pageError, setPageError] = useState("");
@@ -300,6 +300,9 @@ export function Panel({ location, parentLocation, selectedLocation, active, navi
   const formID = useId();
   const { drafts, fieldErrors, saving, savedRevision } = edit;
   const updating = saving || savedRevision > loadedRevision;
+  const ListContainer = panel?.kind === "record" ? "form" : "div";
+  const editing = ListContainer === "form" && (!!panel.createModel || drafts.size > 0);
+  const showDelete = panel?.canDelete && !editing;
   const hasSelection = selectedLocation && (panel?.fields ?? panel?.items)?.some(({ attributes }) => attributes.location === selectedLocation);
   const scroll = useRef(null);
   const header = useRef(null);
@@ -408,10 +411,9 @@ export function Panel({ location, parentLocation, selectedLocation, active, navi
 
   function submit(event) {
     event.preventDefault();
-    if (!updating && (panel.createModel || drafts.size)) onSave(panel);
+    if (!updating && editing) onSave(panel);
   }
 
-  const ListContainer = panel?.kind === "record" ? "form" : "div";
   return (
     <ResizablePanel ref={scroll} location={location} active={active} heading={heading}>
       {location === "/" && <Favicon src={panel?.icon} />}
@@ -460,8 +462,16 @@ export function Panel({ location, parentLocation, selectedLocation, active, navi
       </div>
 
       <footer ref={footer} className="panel-footer">
-        {panel?.actions.length > 0 && (
+        {(showDelete || panel?.actions.length > 0) && (
           <ul className="panel-actions" aria-label="Panel actions">
+            {showDelete && (
+              <li>
+                <button className="panel-action panel-shortcut panel-delete" type="button" disabled={updating}
+                  onClick={() => onDelete(panel)} aria-label="Delete record" title="Delete record" aria-haspopup="dialog">
+                  <Trash2 size="1em" aria-hidden="true" />
+                </button>
+              </li>
+            )}
             <Elements items={panel.actions} navigate={navigate} runAction={runAction} />
           </ul>
         )}
@@ -471,7 +481,7 @@ export function Panel({ location, parentLocation, selectedLocation, active, navi
             <Plus size="1em" aria-hidden="true" />
           </PathLink>
         )}
-        {ListContainer === "form" && (panel.createModel || drafts.size > 0) && (
+        {editing && (
           <div className="panel-edit-actions">
             <button className="panel-action panel-shortcut" type="button" disabled={updating}
               onClick={() => onDiscard(panel)} aria-label={panel.createModel ? "Cancel" : "Discard changes"} title={panel.createModel ? "Cancel" : "Discard changes"}>

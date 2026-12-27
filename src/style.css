@@ -513,6 +513,9 @@ button.field-action:disabled { opacity: .65; }
 
 .panel-add, .panel-edit-actions { grid-column: 2; }
 .panel-edit-actions { display: flex; align-items: center; gap: var(--toolbar-gap); }
+.panel-footer .panel-delete { color: var(--danger); }
+.panel-footer .panel-delete:not(:disabled):hover, .delete-action { background: var(--danger); color: var(--surface); }
+.delete-action:not(:disabled):hover { background: #862937; color: var(--surface); }
 .panel-footer .panel-save { background: #008ac9; color: #fff; }
 .panel-footer .panel-save:not(:disabled):hover { background: #007ab3; color: #fff; }
 .panel-save-error { grid-column: 1 / -1; margin: 0; padding: .3125rem .5rem; border-radius: var(--radius); background: var(--surface); color: var(--danger); font-size: .75rem; overflow-wrap: anywhere; }
@@ -520,18 +523,19 @@ button.field-action:disabled { opacity: .65; }
 .confirm-action { color: var(--surface); background: #242528; }
 .confirm-action:not(:disabled):hover { color: var(--surface); background: #3c3e42; }
 
-.leave-dialog {
+.confirm-dialog {
   width: min(25rem, calc(100% - 2rem));
   padding: 1rem;
+  overflow-wrap: anywhere;
   color: inherit;
   background: var(--surface);
   border: 1px solid var(--control-line);
   border-radius: .75rem;
 }
 
-.leave-dialog::backdrop, .lookup-dialog::backdrop { background: #22232666; }
-.leave-dialog h2 { margin: 0; font-size: 1rem; }
-.leave-dialog p { margin: .375rem 0 1rem; color: var(--muted); }
+.confirm-dialog::backdrop, .lookup-dialog::backdrop { background: #22232666; }
+.confirm-dialog h2 { margin: 0; font-size: 1rem; }
+.confirm-dialog p { margin: .375rem 0 1rem; color: var(--muted); }
 .dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .375rem; }
 
 .lookup-dialog {

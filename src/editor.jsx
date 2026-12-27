@@ -15,7 +15,7 @@ function panelPaths(pathname) {
   return paths;
 }
 
-function LeaveDialog({ saving, onStay, onDiscard }) {
+function ConfirmDialog({ record, hasDrafts, saving, deleting, onStay, onConfirm }) {
   const dialog = useRef(null);
   const keepEditing = useRef(null);
   const title = useId();
@@ -29,13 +29,22 @@ function LeaveDialog({ saving, onStay, onDiscard }) {
   }, []);
 
   return (
-    <dialog ref={dialog} className="leave-dialog" aria-labelledby={title} aria-describedby={description}
-      onCancel={(event) => { event.preventDefault(); onStay(); }}>
-      <h2 id={title}>Unsaved changes</h2>
-      <p id={description}>If you leave now, your changes will be lost.</p>
+    <dialog ref={dialog} className="confirm-dialog" aria-labelledby={title} aria-describedby={description}
+      onCancel={(event) => { event.preventDefault(); if (!deleting) onStay(); }}>
+      <h2 id={title}>{record ? "Delete record?" : "Unsaved changes"}</h2>
+      <p id={description}>
+        {record ? <>“{record.title}” will be permanently deleted.
+          {hasDrafts && " Unsaved changes in the panels that close will also be lost."}</>
+          : "If you leave now, your changes will be lost."}
+      </p>
       <div className="dialog-actions">
-        <button className="panel-action primary-action discard-action" type="button" disabled={saving} onClick={onDiscard}>Discard changes</button>
-        <button ref={keepEditing} className="panel-action confirm-action" type="button" onClick={onStay}>Keep editing</button>
+        <button className={record ? "panel-action delete-action" : "panel-action primary-action discard-action"}
+          type="button" disabled={saving || deleting} onClick={onConfirm}>
+          {record ? deleting ? "Deleting…" : "Delete" : "Discard changes"}
+        </button>
+        <button ref={keepEditing} className="panel-action confirm-action" type="button" disabled={deleting} onClick={onStay}>
+          {record ? "Cancel" : "Keep editing"}
+        </button>
       </div>
     </dialog>
   );
@@ -46,12 +55,17 @@ export function Editor() {
   const [pending, setPending] = useState(null);
   const [rootPanel, setRootPanel] = useState(null);
   const workspace = useRef(null);
-  const { edits, revision, changeField, discard, save } = usePanelEdits();
+  const { edits, revision, changeField, discard, save, deleting, deleteRecord } = usePanelEdits();
   const paths = panelPaths(entry.path);
-  const hasDrafts = paths.some((path) => edits[path]?.drafts.size || edits[path]?.saving);
+  const hasDrafts = deleting || paths.some((path) => edits[path]?.drafts.size || edits[path]?.saving);
 
   const syncHistory = useEffectEvent((event) => {
-    requestNavigation({ path: currentPath(), index: event.state?.editorIndex ?? entry.index });
+    const index = event.state?.editorIndex ?? entry.index;
+    if (deleting) {
+      if (index !== entry.index) history.go(entry.index - index);
+      return;
+    }
+    requestNavigation({ path: currentPath(), index });
   });
 
   useEffect(() => {
@@ -93,14 +107,23 @@ export function Editor() {
     setEntry({ path: target.path, index });
   }
 
-  function requestNavigation(target) {
+  function requestNavigation(target, recordToDelete) {
     const remaining = new Set(panelPaths(target.path));
     const closingPaths = paths.filter((path) => !remaining.has(path));
-    if (closingPaths.some((path) => edits[path]?.drafts.size || edits[path]?.saving)) {
-      setPending({ target, closingPaths });
+    if (recordToDelete || closingPaths.some((path) => edits[path]?.drafts.size || edits[path]?.saving)) {
+      setPending({ target, closingPaths, recordToDelete });
     } else {
       completeNavigation(target, closingPaths);
     }
+  }
+
+  async function confirmNavigation() {
+    const { target, closingPaths, recordToDelete } = pending;
+    if (recordToDelete && !await deleteRecord(recordToDelete.path)) {
+      setPending(null);
+      return;
+    }
+    completeNavigation(target, closingPaths);
   }
 
   function navigate(path, close = false) {
@@ -150,6 +173,7 @@ export function Editor() {
             onChange={(uid, value, original) => changeField(path, uid, value, original)}
             onSave={savePanel}
             onDiscard={(panel) => discardPanel(panel, paths[index - 1])}
+            onDelete={(panel) => requestNavigation({ path: paths[index - 1], replace: true }, panel)}
           />
         ))}
         {paths.length === 1 && rootPanel && (
@@ -161,9 +185,11 @@ export function Editor() {
       </main>
 
       {pending && (
-        <LeaveDialog saving={pending.closingPaths.some((path) => edits[path]?.saving)}
+        <ConfirmDialog record={pending.recordToDelete} deleting={deleting}
+          hasDrafts={pending.closingPaths.some((path) => edits[path]?.drafts.size)}
+          saving={pending.closingPaths.some((path) => edits[path]?.saving)}
           onStay={() => stay(pending)}
-          onDiscard={() => completeNavigation(pending.target, pending.closingPaths)} />
+          onConfirm={confirmNavigation} />
       )}
     </div>
   );
