@@ -521,7 +521,7 @@ func groupAttributes(items []element, groups []meta.Group) []element {
 			result = append(result, element{"group", attributes{
 				Key: group.Path(),
 				itemContent: itemContent{
-					Title:       firstText(group.Title(), group.Name()),
+					Title:       group.Title(),
 					Description: group.Description(),
 					Icon:        firstText(group.Icon(), "list"),
 				},

@@ -25,8 +25,7 @@ models:
 
       - {name: team, title: Team, type: team}
 
-      - group: timestamps
-        title: Timestamps
+      - group: Timestamps
         icon: clock
         description: When the contact was created and last updated
         attrs:
