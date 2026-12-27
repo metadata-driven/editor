@@ -13,12 +13,13 @@ import (
 
 type basicAuth map[string][sha256.Size]byte
 
-type usernameKey struct{}
+const usernameKey = "editor.username"
 
 // Username returns the name verified by the editor's Basic authentication.
-// It returns an empty string outside an authenticated editor request.
+// The same name is available as ctx.Value("editor.username").
+// Username returns an empty string when the key is absent.
 func Username(ctx context.Context) string {
-	name, _ := ctx.Value(usernameKey{}).(string)
+	name, _ := ctx.Value(usernameKey).(string)
 	return name
 }
 
@@ -78,7 +79,7 @@ func (auth basicAuth) wrap(next http.Handler) http.Handler {
 			http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
 			return
 		}
-		ctx := context.WithValue(r.Context(), usernameKey{}, user)
+		ctx := context.WithValue(r.Context(), usernameKey, user)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
