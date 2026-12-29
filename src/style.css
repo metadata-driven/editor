@@ -372,6 +372,8 @@ button.field-action:not(:disabled):hover { background: var(--hover); }
 button.field-action:focus-visible { outline-offset: -2px; }
 button.field-action:disabled { opacity: .65; }
 .field-action-icon { font-size: .875rem; }
+.field-icon-preview { margin-inline-start: .5rem; font-size: 1.0625rem; color: var(--muted); }
+[data-action="pick-icon"] .field-action-icon { font-size: 1.0625rem; }
 .field-action-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .field-reference { display: flex; align-items: center; padding-inline-start: .1875rem; }
@@ -547,6 +549,7 @@ button.field-action:disabled { opacity: .65; }
   background: var(--surface);
   color: inherit;
 }
+.lookup-dialog.icon-picker { width: min(37rem, calc(100% - 1rem)); height: min(35rem, calc(100dvh - 1rem)); }
 .lookup-dialog[open] { display: flex; flex-direction: column; }
 .lookup-header, .lookup-footer {
   display: flex;

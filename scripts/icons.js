@@ -1,6 +1,9 @@
 import { mkdirSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { dynamicIconImports } from "lucide-react/dynamic";
 import fontAwesome from "@fortawesome/fontawesome-free/metadata/icon-families.json" with { type: "json" };
+import emoji from "emojibase-data/en/compact.json" with { type: "json" };
+import russian from "emojibase-data/ru/compact.json" with { type: "json" };
+import messages from "emojibase-data/en/messages.json" with { type: "json" };
 
 // Keep the index and common icons in the main bundle. Load the other SVGs in packs.
 const directory = "src/generated";
@@ -22,7 +25,7 @@ for (const [name, load] of Object.entries(dynamicIconImports)) {
 const common = {};
 for (const name of [
   "database", "table", "list", "layers", "user", "users", "globe", "calendar", "clock",
-  "arrow-left", "arrow-up-right", "check", "chevron-down", "plus", "refresh-cw", "x",
+  "arrow-left", "arrow-up-right", "check", "chevron-down", "plus", "refresh-cw", "shapes", "x",
 ]) {
   common[name] = lucide[name];
   delete lucide[name];
@@ -39,6 +42,20 @@ for (const style of ["solid", "regular", "brands"]) {
 }
 
 writeFileSync(`${directory}/catalog.json`, JSON.stringify({ packs, aliases, common }));
+writeEmoji();
+
+function writeEmoji() {
+  const groups = messages.groups.filter(({ key }) => key !== "component");
+  const translations = new Map(russian.map((item) => [item.hexcode, item]));
+  const items = emoji.filter((item) => groups.some(({ order }) => order === item.group))
+    .sort((a, b) => a.order - b.order)
+    .map(({ unicode, label, tags, group, hexcode }) => {
+      const ru = translations.get(hexcode);
+      const keywords = [tags?.join(" "), ru?.label, ru?.tags?.join(" ")].join(" ").toLowerCase();
+      return { value: unicode, name: label, category: group, keywords };
+    });
+  writeFileSync(`${directory}/emoji.json`, JSON.stringify({ groups, items }));
+}
 
 function writePacks(family, icons) {
   let pack = {};

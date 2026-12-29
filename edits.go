@@ -47,10 +47,11 @@ type editInput struct {
 }
 
 type inputAction struct {
-	Action string `json:"action,omitempty"`
-	Label  string `json:"label,omitempty"`
-	Icon   string `json:"icon,omitempty"`
-	Title  string `json:"title,omitempty"`
+	Action    string `json:"action,omitempty"`
+	Label     string `json:"label,omitempty"`
+	Icon      string `json:"icon,omitempty"`
+	Title     string `json:"title,omitempty"`
+	MaxLength int    `json:"maxLength,omitempty"`
 }
 
 func inputFor(field *mdd.Attribute, data any, selected []listItem, readOnly bool) *editInput {
@@ -117,6 +118,11 @@ func inputFor(field *mdd.Attribute, data any, selected []listItem, readOnly bool
 			input.Value = strings.TrimSuffix(value.UTC().Format("2006-01-02T15:04:05"), ":00")
 		}
 	case meta.TypeString:
+		if !input.ReadOnly && (attr.Name() == "icon" || attr.Name() == "set_icon" || attr.Name() == "to_icon") {
+			input.Actions = append(input.Actions, inputAction{
+				Action: "pick-icon", Icon: "shapes", Title: "Choose an icon", MaxLength: info.Length,
+			})
+		}
 		if data != nil {
 			input.Value = textLineEndings.Replace(fmt.Sprint(data))
 			if !input.Multiline {

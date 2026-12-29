@@ -5,6 +5,7 @@ const licenses = [
   "react-dom/LICENSE",
   "scheduler/LICENSE",
   "lucide-react/LICENSE",
+  "emojibase-data/LICENSE",
   "@fortawesome/fontawesome-free/LICENSE.txt",
 ];
 

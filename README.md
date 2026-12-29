@@ -159,6 +159,10 @@ editor:
 
 ### Built-in icons
 
+Editable string fields named `icon`, `set_icon` or `to_icon` have a **Choose an icon** button. You can type a value or select one from Lucide, Font Awesome Free or Emoji. Search emoji by name or keyword in English or Russian, or browse by category. Emoji use your system font.
+
+Choosing a symbol replaces the main icon and keeps style declarations and corner badges. For example, choosing `table` for `database; background-color:white` gives `table; background-color:white`. Use **Save changes** to commit the edit. Close the picker with Escape or the close button to leave the field unchanged.
+
 Open `/?icons` on your editor server to search the icon library. For the example application, open [the icon library](http://127.0.0.1:8080/?icons). Select an icon to copy its name. Names are case-sensitive.
 
 | Library | Metadata example |

@@ -26,6 +26,22 @@ export function Icon({ src, className = "row-icon" }) {
   return <IconLayer layer={parseIcon(src)} className={className} />;
 }
 
+export function iconField(source) {
+  // Replace only the main glyph, leaving style declarations and nested badges intact.
+  let prefix = "";
+  let suffix = source.trim() ? "; " + source : "";
+  const { text } = parseIcon(source, (start, end) => {
+    prefix = source.slice(0, start);
+    suffix = source.slice(end);
+  });
+  const name = iconName(text);
+  return {
+    selected: name || text,
+    preview: name,
+    replace: (value) => prefix + value + suffix,
+  };
+}
+
 export function Favicon({ src }) {
   const { text, style } = parseIcon(typeof src === "string" ? src : "");
   const name = iconName(text);
@@ -94,12 +110,12 @@ function applyPart(layer, part) {
   if (!value) return;
   if (/^(?:https?:|\/)/i.test(value)) {
     layer.style.backgroundImage = `url(${JSON.stringify(value)})`;
-    return;
+    return true;
   }
 
   if (iconName(value)) {
     layer.text = value;
-    return;
+    return true;
   }
 
   const declaration = /^([a-z][\w-]*)\s*:\s*([\s\S]*)$/i.exec(value);
@@ -107,16 +123,26 @@ function applyPart(layer, part) {
   const resolved = iconValue(declaration?.[2] ?? value);
   if (property === "text") {
     layer.text = resolved.replace(/^(["'])([\s\S]*)\1$/, "$2");
+    return true;
   } else if (styleFamily.test(property) || styleProperties.has(property)) {
     layer.style[property] = resolved;
   }
 }
 
-function parseIcon(source) {
+function parseIcon(source, onMainValue) {
   const root = iconLayer();
   const layers = [root];
   let start = 0;
   let parentheses = 0;
+
+  function readPart(end) {
+    const layer = layers.at(-1);
+    const part = source.slice(start, end);
+    if (applyPart(layer, part) && layer === root && onMainValue) {
+      onMainValue(end - part.trimStart().length, start + part.trimEnd().length);
+    }
+  }
+
   // Keep quoted text and CSS functions together when reading delimiters.
   const tokens = /\\[^\r\n]|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|@(icon[1-4])\s*\{|[();}\r\n]/g;
 
@@ -133,7 +159,7 @@ function parseIcon(source) {
     if (parentheses || (!badge && !closingBadge && !/^[;\r\n]$/.test(token))) continue;
 
     const layer = layers.at(-1);
-    applyPart(layer, source.slice(start, index));
+    readPart(index);
     start = index + token.length;
     if (badge) {
       const child = iconLayer();
@@ -143,7 +169,7 @@ function parseIcon(source) {
       layers.pop();
     }
   }
-  applyPart(layers.at(-1), source.slice(start));
+  readPart(source.length);
   return root;
 }
 
