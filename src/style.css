@@ -372,7 +372,17 @@ button.field-action:not(:disabled):hover { background: var(--hover); }
 button.field-action:focus-visible { outline-offset: -2px; }
 button.field-action:disabled { opacity: .65; }
 .field-action-icon { font-size: .875rem; }
-.field-icon-preview { margin-inline-start: .5rem; font-size: 1.0625rem; color: var(--muted); }
+.field-actions:has([data-action="pick-icon"]) .field-action { padding-inline: .4375rem; }
+.field-icon-preview {
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-inline-start: .25rem;
+  border-radius: 50%;
+  font-size: 1.0625rem;
+  color: var(--muted);
+  background-color: var(--icon-background);
+}
+.field-icon-preview.large { width: 3rem; height: 3rem; margin: 0; font-size: 1.75rem; }
 [data-action="pick-icon"] .field-action-icon { font-size: 1.0625rem; }
 .field-action-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -567,6 +577,23 @@ button.field-action:disabled { opacity: .65; }
 label.lookup-option { cursor: pointer; }
 .lookup-option .field-toggle { flex: none; }
 .lookup-option:has(.field-toggle:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; }
+
+.lookup-dialog.icon-colors { width: min(21rem, calc(100% - 1rem)); }
+.icon-colors .lookup-footer button { min-width: 4rem; }
+.color-editor { display: grid; gap: .875rem; padding: .875rem; }
+.color-target, .color-custom { display: flex; align-items: center; gap: .5rem; }
+.color-target { justify-content: space-between; }
+.color-options { display: flex; padding: .1875rem; background: var(--subtle); border-radius: .5rem; }
+.color-options [aria-pressed="true"] { color: inherit; background: var(--surface); box-shadow: 0 1px 4px #22232626; }
+.color-dot { width: .875rem; height: .875rem; border: 1px solid #0002; border-radius: 50%; }
+.color-dot[data-default="true"] { background: linear-gradient(135deg, transparent 44%, var(--muted) 45% 55%, transparent 56%); }
+.color-swatches { display: grid; grid-template-columns: repeat(8, 1fr); gap: .5rem; }
+.color-swatches button { aspect-ratio: 1; padding: 0; border: 1px solid #0001; border-radius: 50%; }
+.color-swatches button:hover { box-shadow: 0 0 0 2px var(--line); }
+.color-swatches button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
+.color-custom label { position: relative; min-height: var(--field-height); }
+.color-custom label:focus-within { outline: 2px solid var(--focus); }
+.color-custom input[type="color"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 
 .panel-message {
   position: absolute;

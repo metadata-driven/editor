@@ -163,6 +163,8 @@ Editable string fields named `icon`, `set_icon` or `to_icon` have a **Choose an 
 
 Choosing a symbol replaces the main icon and keeps style declarations and corner badges. For example, choosing `table` for `database; background-color:white` gives `table; background-color:white`. Use **Save changes** to commit the edit. Close the picker with Escape or the close button to leave the field unchanged.
 
+Use **Choose icon colors** next to the icon picker to set the **Icon** and **Background** colors independently. Pick a swatch, open the system color picker or type a CSS color such as `#2563eb`. **Reset** clears the selected color. Changes update the draft immediately. Select **OK** to close the palette. Emoji keep their system colors, so the picker opens on **Background** for emoji.
+
 Open `/?icons` on your editor server to search the icon library. For the example application, open [the icon library](http://127.0.0.1:8080/?icons). Select an icon to copy its name. Names are case-sensitive.
 
 | Library | Metadata example |

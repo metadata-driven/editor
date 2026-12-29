@@ -1,8 +1,9 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, ArrowUpRight, Check, ChevronRight, Layers, LoaderCircle, Plus, SearchX, Trash2, X } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Check, ChevronRight, Layers, LoaderCircle, Palette, Plus, SearchX, Trash2, X } from "lucide-react";
 import { BinaryControl, Textarea } from "./controls.jsx";
-import { Favicon, Icon, iconField } from "./Icon.jsx";
+import { Favicon, Icon, IconPreview, iconField } from "./Icon.jsx";
+import { IconColors } from "./IconColors.jsx";
 import { ResizablePanel } from "./ResizablePanel.jsx";
 import { LookupDialog } from "./lookup.jsx";
 
@@ -83,7 +84,7 @@ function Input({ attributes, navigate, panel, drafts, fieldErrors, saving, onCha
   const id = useId();
   const inputRef = useRef(null);
   const [lookupOpen, setLookupOpen] = useState(false);
-  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerMode, setPickerMode] = useState("");
   const [draftSelection, setDraftSelection] = useState([]);
   const selection = changed ? draftSelection : selected;
   const multiline = input.multiline && (kind === "string" || kind === "json");
@@ -191,9 +192,14 @@ function Input({ attributes, navigate, panel, drafts, fieldErrors, saving, onCha
       </label>
       {wrapped ? (
         <div className="field-with-actions">
-          {iconValue?.preview && <Icon src={iconValue.preview} className="field-icon-preview" />}
+          {iconValue && <IconPreview field={iconValue} />}
           {editor}
           {visibleActions.length > 0 && <div className="field-actions">
+            {picker && <button className="field-action" type="button" title="Choose icon colors" aria-label="Choose icon colors"
+              aria-controls={id} aria-haspopup="dialog" aria-expanded={pickerMode === "colors"}
+              disabled={saving} onClick={() => setPickerMode("colors")}>
+              <Palette size={17} aria-hidden="true" />
+            </button>}
             {visibleActions.map(({ action, label, icon, title }, index) => {
               const actionID = id + "-action-" + index;
               const content = <><Icon src={icon} className="field-action-icon" />{label && <span className="field-action-label">{label}</span>}</>;
@@ -203,13 +209,13 @@ function Input({ attributes, navigate, panel, drafts, fieldErrors, saving, onCha
               const clear = action === "clear-reference" && kind === "reference";
               let handle;
               if (lookup) handle = openLookup;
-              if (pickIcon) handle = () => setPickerOpen(true);
+              if (pickIcon) handle = () => setPickerMode("icon");
               if (clear) handle = () => chooseReference([]);
               if (action === "pick-date" && kind === "datetime") handle = openDatePicker;
               return (
                 <button key={actionID} className="field-action" type="button" data-action={action} aria-label={title || label || action}
                   title={title || label} aria-controls={id} aria-haspopup={lookup || pickIcon ? "dialog" : undefined}
-                  aria-expanded={pickIcon ? pickerOpen : undefined}
+                  aria-expanded={pickIcon ? pickerMode === "icon" : undefined}
                   disabled={saving || !handle} onClick={handle}>
                   {content}
                 </button>
@@ -221,14 +227,13 @@ function Input({ attributes, navigate, panel, drafts, fieldErrors, saving, onCha
       {(error || description) && <div className={"field-help" + (error ? " field-error" : "")} id={id + "-help"}>{error || description}</div>}
       {lookupOpen && !readonly && <LookupDialog panel={panel} attribute={attributes.key} drafts={drafts} title={title} multiple={multiple} required={required} selected={selection}
         onSelect={chooseReference} onClose={() => setLookupOpen(false)} />}
-      {pickerOpen && picker && !saving && <IconPicker field={iconValue} maxLength={picker.maxLength}
-        onSelect={(value) => { update(iconValue.replace(value)); setPickerOpen(false); }}
-        onClose={() => setPickerOpen(false)} />}
+      {pickerMode && picker && !saving && <IconPicker colors={pickerMode === "colors"} field={iconValue} maxLength={picker.maxLength}
+        onChange={update} onClose={() => setPickerMode("")} />}
     </div>
   );
 }
 
-function IconPicker({ field, maxLength, onSelect, onClose }) {
+function IconPicker({ colors, field, maxLength, onChange, onClose }) {
   const dialog = useRef(null);
   const heading = useId();
   const [browser, setBrowser] = useState(null);
@@ -240,21 +245,24 @@ function IconPicker({ field, maxLength, onSelect, onClose }) {
   }, []);
 
   useEffect(() => {
+    if (colors) return;
     import("./IconCatalog.jsx").then(setBrowser).catch(() => setBrowser({ error: true }));
-  }, []);
+  }, [colors]);
 
   return createPortal(
-    <dialog ref={dialog} className="lookup-dialog icon-picker" aria-labelledby={heading}
+    <dialog ref={dialog} className={"lookup-dialog " + (colors ? "icon-colors" : "icon-picker")} aria-labelledby={heading}
       onCancel={(event) => { event.preventDefault(); onClose(); }}>
       <header className="lookup-header">
-        <h2 id={heading}>Choose an icon</h2>
+        <h2 id={heading}>{colors ? "Icon colors" : "Choose an icon"}</h2>
         <button className="panel-action" type="button" onClick={onClose} aria-label="Close">
           <X size={18} aria-hidden="true" />
         </button>
       </header>
-      {!browser && <div className="load-next" role="status">Loading icons…</div>}
+      {colors && <IconColors field={field} maxLength={maxLength} onChange={onChange} onClose={onClose} />}
+      {!colors && !browser && <div className="load-next" role="status">Loading icons…</div>}
       {browser?.error && <div className="load-next" role="alert">Could not load icons. Close and try again.</div>}
-      {browser?.IconBrowser && <browser.IconBrowser field={field} maxLength={maxLength} onSelect={onSelect} />}
+      {browser?.IconBrowser && <browser.IconBrowser field={field} maxLength={maxLength}
+        onSelect={(value) => { onChange(field.replace(value)); onClose(); }} />}
     </dialog>,
     document.body,
   );

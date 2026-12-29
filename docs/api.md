@@ -82,7 +82,9 @@ String and JSON inputs are single-line by default. Set `multiline: true` on an a
 
 An input can include an `actions` array for adornments on its trailing edge. Each entry accepts `action`, `label`, `icon`, and `title`. Entries with a label and no action display text such as the attribute's evaluated `unit`. The `pick-date` action opens the date and time picker on editable datetime fields. Reference inputs include their `selected` choices and set `multiple` for collections. The field text and `pick-reference` button open the chooser for editable references. Optional editable references offer `clear-reference`. The leading icon links to the displayed record when available.
 
-The server adds the `pick-icon` action to editable scalar string attributes named `icon`, `set_icon` and `to_icon`. Its optional `maxLength` is the maximum number of Unicode code points in the complete string. The picker filters out choices that would exceed this limit after preserving styles and badges. It updates the draft with an icon name or Unicode emoji. Saving uses the normal string field format.
+The server adds the `pick-icon` action to editable scalar string attributes named `icon`, `set_icon` and `to_icon`. The editor provides both a symbol picker and a color picker for this action. The symbol picker replaces the main icon name or Unicode emoji. The color picker edits the main `color` and `background-color` declarations, including solid colors written with `background`. Both preserve corner badges and use the normal string field format.
+
+The optional `maxLength` limits the complete string in Unicode code points. The symbol picker filters out choices that would exceed this limit after preserving styles and badges. Color changes update the draft immediately. If a color would exceed the limit, the picker shows an error and keeps the last valid value.
 
 ### Binary values
 

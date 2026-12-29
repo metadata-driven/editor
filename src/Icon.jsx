@@ -26,19 +26,38 @@ export function Icon({ src, className = "row-icon" }) {
   return <IconLayer layer={parseIcon(src)} className={className} />;
 }
 
+export function IconPreview({ field, large = false }) {
+  const { preview, color, backgroundColor } = field;
+  if (!large && (!preview || (!iconName(preview) && !color && !backgroundColor))) return null;
+  return (
+    <span className={"editor-icon field-icon-preview" + (large ? " large" : "")}
+      style={{ color, backgroundColor }} aria-hidden="true">
+      <IconContent text={preview || "shapes"} />
+    </span>
+  );
+}
+
 export function iconField(source) {
-  // Replace only the main glyph, leaving style declarations and nested badges intact.
   let prefix = "";
   let suffix = source.trim() ? "; " + source : "";
-  const { text } = parseIcon(source, (start, end) => {
-    prefix = source.slice(0, start);
-    suffix = source.slice(end);
+  const ranges = { color: [], backgroundColor: [] };
+  const { text } = parseIcon(source, (key, start, end, value) => {
+    if (key === "text") {
+      prefix = source.slice(0, start);
+      suffix = source.slice(end);
+    }
+    // Keep gradients and images intact when adding a background color.
+    if (key === "background" && CSS.supports("color", value)) key = "backgroundColor";
+    if (Object.hasOwn(ranges, key)) ranges[key].push({ start, end, value });
   });
   const name = iconName(text);
   return {
     selected: name || text,
-    preview: name,
+    preview: name || (graphemes.segment(text).containing(0)?.segment === text ? text : ""),
+    color: ranges.color.at(-1)?.value ?? "",
+    backgroundColor: ranges.backgroundColor.at(-1)?.value ?? "",
     replace: (value) => prefix + value + suffix,
+    withColor: (key, value) => replaceColor(source, ranges[key], key, value),
   };
 }
 
@@ -110,12 +129,12 @@ function applyPart(layer, part) {
   if (!value) return;
   if (/^(?:https?:|\/)/i.test(value)) {
     layer.style.backgroundImage = `url(${JSON.stringify(value)})`;
-    return true;
+    return "text";
   }
 
   if (iconName(value)) {
     layer.text = value;
-    return true;
+    return "text";
   }
 
   const declaration = /^([a-z][\w-]*)\s*:\s*([\s\S]*)$/i.exec(value);
@@ -123,13 +142,14 @@ function applyPart(layer, part) {
   const resolved = iconValue(declaration?.[2] ?? value);
   if (property === "text") {
     layer.text = resolved.replace(/^(["'])([\s\S]*)\1$/, "$2");
-    return true;
+    return "text";
   } else if (styleFamily.test(property) || styleProperties.has(property)) {
     layer.style[property] = resolved;
+    return property;
   }
 }
 
-function parseIcon(source, onMainValue) {
+function parseIcon(source, onMainPart) {
   const root = iconLayer();
   const layers = [root];
   let start = 0;
@@ -138,8 +158,9 @@ function parseIcon(source, onMainValue) {
   function readPart(end) {
     const layer = layers.at(-1);
     const part = source.slice(start, end);
-    if (applyPart(layer, part) && layer === root && onMainValue) {
-      onMainValue(end - part.trimStart().length, start + part.trimEnd().length);
+    const key = applyPart(layer, part);
+    if (key && layer === root && onMainPart) {
+      onMainPart(key, end - part.trimStart().length, start + part.trimEnd().length, layer.style[key]);
     }
   }
 
@@ -171,6 +192,29 @@ function parseIcon(source, onMainValue) {
   }
   readPart(source.length);
   return root;
+}
+
+function replaceColor(source, ranges, key, value) {
+  if (!value) {
+    // Remove all declarations of this color so an earlier one cannot take effect.
+    for (const { start, end } of ranges.toReversed()) {
+      const before = source.slice(0, start);
+      const after = source.slice(end);
+      source = after.trim()
+        ? before + after.replace(/^[ \t]*(?:;|\r?\n)[ \t]*/, "")
+        : before.replace(/\s*;?\s*$/, "");
+    }
+    return source;
+  }
+  if (ranges.length) {
+    const { start, end } = ranges.at(-1);
+    const offset = source.indexOf(":", start) + 1;
+    const spaces = source.slice(offset, end).match(/^\s*/)[0];
+    return source.slice(0, offset) + spaces + value + source.slice(end);
+  }
+  const property = key === "color" ? "color" : "background-color";
+  const separator = !source.trim() || /[;\r\n]\s*$/.test(source) ? "" : "; ";
+  return source + separator + property + ":" + value;
 }
 
 function IconContent({ text }) {
