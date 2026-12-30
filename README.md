@@ -159,9 +159,32 @@ editor:
   intro: Manage countries and currencies.
 ```
 
+### Input buttons
+
+Set `btn` on an attribute to choose its extra buttons in display order. For example, any string field can offer the icon picker.
+
+```yaml
+attrs:
+  - name: symbol
+    btn: [pick-icon]
+
+  - name: birthday
+    type: datetime
+    btn: [clear, pick]
+
+  - name: weight
+    type: number(8,2)
+    unit: kg
+    btn: [clear]
+```
+
+`pick` opens the date and time picker or the reference chooser, including enum and multiple selections. `clear` clears a nonempty field, switches a boolean off or marks a file for removal. The form still checks required values when saving. Read-only inputs keep their units and hide edit buttons.
+
+Omit `btn` to use the defaults. Dates and references have `pick`. Optional references and files also allow `clear`. An explicit list replaces the defaults. Use `btn: []` to hide the extra buttons.
+
 ### Built-in icons
 
-Editable string fields named `icon`, `set_icon` or `to_icon` have a **Choose an icon** button. You can type a value or select one from Lucide, Font Awesome Free or Emoji. Search emoji by name or keyword in English or Russian, or browse by category. Emoji use your system font.
+Add `btn: [pick-icon]` to each string attribute that stores an icon, including existing `icon`, `set_icon` and `to_icon` fields. You can type a value or select one from Lucide, Font Awesome Free or Emoji. Search emoji by name or keyword in English or Russian, or browse by category. Emoji use your system font.
 
 Choosing a symbol replaces the main icon and keeps style declarations and corner badges. For example, choosing `table` for `database; background-color:white` gives `table; background-color:white`. Use **Save changes** to commit the edit. Close the picker with Escape or the close button to leave the field unchanged.
 

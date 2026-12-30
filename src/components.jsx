@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, ArrowUpRight, Check, ChevronRight, Layers, LoaderCircle, Palette, Plus, SearchX, Trash2, X } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Calendar, Check, ChevronDown, ChevronRight, Layers, LoaderCircle, Palette, Plus, SearchX, Shapes, Trash2, X } from "lucide-react";
 import { BinaryControl, Textarea } from "./controls.jsx";
 import { Favicon, Icon, IconPreview, iconField } from "./Icon.jsx";
 import { IconColors } from "./IconColors.jsx";
@@ -74,7 +74,7 @@ function Field({ attributes, navigate }) {
 
 function Input({ attributes, navigate, panel, drafts, fieldErrors, saving, onChange }) {
   const { title, description, input, value } = attributes;
-  const { attrUID: uid = attributes.key, kind, actions = [], selected = [], multiple, readonly, required } = input;
+  const { attrUID: uid = attributes.key, kind, actions = [], unit, selected = [], multiple, readonly, required } = input;
   const original = kind === "file" ? undefined : kind === "bool" ? input.value || "false" : input.value || "";
   const changed = drafts.has(uid);
   const current = changed ? drafts.get(uid) : original;
@@ -88,17 +88,53 @@ function Input({ attributes, navigate, panel, drafts, fieldErrors, saving, onCha
   const [draftSelection, setDraftSelection] = useState([]);
   const selection = changed ? draftSelection : selected;
   const multiline = input.multiline && (kind === "string" || kind === "json");
-  const visibleActions = actions.filter(({ action }) => !action ||
-    (!readonly && (action !== "clear-reference" || (!required && selection.length > 0))));
-  const picker = kind === "string" && visibleActions.find(({ action }) => action === "pick-icon");
+  const buttons = readonly ? [] : actions.flatMap(actionButtons);
+  const picker = buttons.some(({ action }) => action === "pick-icon");
   const iconValue = picker && iconField(current);
-  const wrapped = kind === "binary" || kind === "reference" || visibleActions.length > 0;
-  const describedBy = [
-    (error || description) && id + "-help",
-    ...visibleActions.map(({ action, label }, index) => !action && label && id + "-action-" + index),
-  ].filter(Boolean).join(" ");
+  // Keep the input mounted when typing makes the clear button appear or disappear.
+  const wrapped = kind === "binary" || kind === "reference" || unit || buttons.length > 0 || actions.includes("clear");
+  const describedBy = [(error || description) && id + "-help", unit && id + "-unit"].filter(Boolean).join(" ");
   const control = { id, ref: inputRef, name: uid, disabled: saving, "aria-invalid": !!error, "aria-describedby": describedBy || undefined };
   const update = (value) => onChange(uid, value, original);
+
+  function actionButtons(action) {
+    if (action === "clear" && hasValue()) {
+      return [{ action, icon: X, title: "Clear value", onClick: clearValue }];
+    }
+    if (action === "pick" && kind === "reference") {
+      return [{ action, icon: ChevronDown, title: "Choose a value", onClick: openLookup, expanded: lookupOpen }];
+    }
+    if (action === "pick" && kind === "datetime") {
+      return [{ action, icon: Calendar, title: "Choose date and time", onClick: openDatePicker }];
+    }
+    if (action === "pick-icon" && kind === "string") {
+      return [
+        { action: "pick-color", icon: Palette, title: "Choose icon colors", onClick: () => setPickerMode("colors"), expanded: pickerMode === "colors" },
+        { action, icon: Shapes, title: "Choose an icon", onClick: () => setPickerMode("icon"), expanded: pickerMode === "icon" },
+      ];
+    }
+    return [];
+  }
+
+  function hasValue() {
+    switch (kind) {
+      case "reference": return selection.length > 0;
+      case "file": return !!(changed ? current : value);
+      case "bool": return current === "true";
+      case "binary": return !!(changed ? current.text : current);
+      default: return current !== "";
+    }
+  }
+
+  function clearValue() {
+    switch (kind) {
+      case "reference": return chooseReference([]);
+      case "file": return update(value ? "" : original);
+      case "bool": return update("false");
+      case "binary": return update(original ? { text: "", encoding: current.encoding } : original);
+      default: return update("");
+    }
+  }
 
   function chooseReference(items) {
     setDraftSelection(items);
@@ -166,7 +202,6 @@ function Input({ attributes, navigate, panel, drafts, fieldErrors, saving, onCha
             <input {...control} type="file" aria-required={required || undefined} onChange={chooseFile} />
             <span>Choose file</span>
           </label>
-          {value && !changed && !required && <button type="button" className="field-tool" disabled={saving} onClick={() => update("")}>Remove</button>}
           {changed && <button type="button" className="field-tool" disabled={saving} onClick={() => update(original)}>Undo</button>}
           <span className="file-caption">{changed ? current === "" ? "Will remove file" : current.name : value || "No file"}</span>
         </div>
@@ -194,40 +229,22 @@ function Input({ attributes, navigate, panel, drafts, fieldErrors, saving, onCha
         <div className="field-with-actions">
           {iconValue && <IconPreview field={iconValue} />}
           {editor}
-          {visibleActions.length > 0 && <div className="field-actions">
-            {picker && <button className="field-action" type="button" title="Choose icon colors" aria-label="Choose icon colors"
-              aria-controls={id} aria-haspopup="dialog" aria-expanded={pickerMode === "colors"}
-              disabled={saving} onClick={() => setPickerMode("colors")}>
-              <Palette size={17} aria-hidden="true" />
-            </button>}
-            {visibleActions.map(({ action, label, icon, title }, index) => {
-              const actionID = id + "-action-" + index;
-              const content = <><Icon src={icon} className="field-action-icon" />{label && <span className="field-action-label">{label}</span>}</>;
-              if (!action) return <span key={actionID} id={actionID} className="field-action" title={title || label}>{content}</span>;
-              const lookup = action === "pick-reference" && kind === "reference";
-              const pickIcon = action === "pick-icon" && !!picker;
-              const clear = action === "clear-reference" && kind === "reference";
-              let handle;
-              if (lookup) handle = openLookup;
-              if (pickIcon) handle = () => setPickerMode("icon");
-              if (clear) handle = () => chooseReference([]);
-              if (action === "pick-date" && kind === "datetime") handle = openDatePicker;
-              return (
-                <button key={actionID} className="field-action" type="button" data-action={action} aria-label={title || label || action}
-                  title={title || label} aria-controls={id} aria-haspopup={lookup || pickIcon ? "dialog" : undefined}
-                  aria-expanded={pickIcon ? pickerMode === "icon" : undefined}
-                  disabled={saving || !handle} onClick={handle}>
-                  {content}
-                </button>
-              );
-            })}
+          {(unit || buttons.length > 0) && <div className="field-actions">
+            {unit && <span className="field-unit" id={id + "-unit"} title={unit}><span>{unit}</span></span>}
+            {buttons.map(({ action, icon: ButtonIcon, title, onClick, expanded }) => (
+              <button key={action} className="field-action" type="button" data-action={action}
+                title={title} aria-label={title} aria-controls={id} disabled={saving} onClick={onClick}
+                aria-haspopup={expanded === undefined ? undefined : "dialog"} aria-expanded={expanded}>
+                <ButtonIcon size="1em" className="field-action-icon" aria-hidden="true" />
+              </button>
+            ))}
           </div>}
         </div>
       ) : editor}
       {(error || description) && <div className={"field-help" + (error ? " field-error" : "")} id={id + "-help"}>{error || description}</div>}
       {lookupOpen && !readonly && <LookupDialog panel={panel} attribute={attributes.key} drafts={drafts} title={title} multiple={multiple} required={required} selected={selection}
         onSelect={chooseReference} onClose={() => setLookupOpen(false)} />}
-      {pickerMode && picker && !saving && <IconPicker colors={pickerMode === "colors"} field={iconValue} maxLength={picker.maxLength}
+      {pickerMode && picker && !saving && <IconPicker colors={pickerMode === "colors"} field={iconValue} maxLength={input.maxLength}
         onChange={update} onClose={() => setPickerMode("")} />}
     </div>
   );

@@ -38,7 +38,7 @@ export function BinaryControl({ input, title, control, current, original, update
   const fileInput = useRef(null);
   const [reading, setReading] = useState(false);
   const initial = useMemo(() => binaryView(original, preferred, multiple), [original, preferred, multiple]);
-  const { text, encoding } = current === original ? initial : current;
+  const { text, encoding = initial.encoding } = current === original ? initial : current;
 
   function edit(value) {
     onError("");

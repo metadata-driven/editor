@@ -23,10 +23,6 @@ import (
 	"github.com/metadata-driven/mdd/meta"
 )
 
-const maxEditBody = 32 << 20
-
-var textLineEndings = strings.NewReplacer("\r\n", "\n", "\r", "\n")
-
 type pendingEdit struct {
 	key   string
 	field *mdd.Attribute
@@ -34,49 +30,50 @@ type pendingEdit struct {
 }
 
 type editInput struct {
-	AttributePath string        `json:"attributePath,omitempty"`
-	UID           string        `json:"attrUID,omitempty"`
-	Kind          string        `json:"kind"`
-	Value         string        `json:"value,omitempty"`
-	ReadOnly      bool          `json:"readonly,omitempty"`
-	Required      bool          `json:"required,omitempty"`
-	Multiple      bool          `json:"multiple,omitempty"`
-	Multiline     bool          `json:"multiline,omitempty"`
-	Selected      []listItem    `json:"selected,omitempty"`
-	Actions       []inputAction `json:"actions,omitempty"`
+	AttributePath string     `json:"attributePath,omitempty"`
+	UID           string     `json:"attrUID,omitempty"`
+	Kind          string     `json:"kind"`
+	Value         string     `json:"value,omitempty"`
+	ReadOnly      bool       `json:"readonly,omitempty"`
+	Required      bool       `json:"required,omitempty"`
+	Multiple      bool       `json:"multiple,omitempty"`
+	Multiline     bool       `json:"multiline,omitempty"`
+	Selected      []listItem `json:"selected,omitempty"`
+	Unit          string     `json:"unit,omitempty"`
+	MaxLength     int        `json:"maxLength,omitempty"`
+	Actions       []string   `json:"actions,omitempty"`
 }
 
-type inputAction struct {
-	Action    string `json:"action,omitempty"`
-	Label     string `json:"label,omitempty"`
-	Icon      string `json:"icon,omitempty"`
-	Title     string `json:"title,omitempty"`
-	MaxLength int    `json:"maxLength,omitempty"`
-}
+const maxEditBody = 32 << 20
+
+var textLineEndings = strings.NewReplacer("\r\n", "\n", "\r", "\n")
 
 func inputFor(field *mdd.Attribute, data any, selected []listItem, readOnly bool) *editInput {
 	attr := field.Meta()
 	info := attr.Type()
 	input := &editInput{
 		UID: field.UID(), Kind: info.PrimitiveTypeName(), ReadOnly: readOnly, Required: !readOnly && attr.Required(),
-		Multiline: attr.Multiline(),
+		Multiline: attr.Multiline(), Unit: field.Unit(),
 	}
-	if input.Kind == meta.TypeBinary {
-		input.AttributePath = attr.Path()
-	}
-	if unit := field.Unit(); unit != "" {
-		input.Actions = append(input.Actions, inputAction{Label: unit})
-	}
-	if info.IsRef() {
+	switch {
+	case info.IsRef():
 		input.Kind = "reference"
 		input.Multiple = info.Collection
+	case input.Kind == meta.TypeBinary:
+		input.AttributePath = attr.Path()
+		input.Multiple = info.Collection
+	case info.Collection:
+		input.Kind = meta.TypeJSON
+	case input.Kind == meta.TypeString:
+		input.MaxLength = info.Length
+	}
+	if !readOnly {
+		input.Actions = inputActions(attr, input.Kind)
+	}
+
+	switch {
+	case input.Kind == "reference":
 		input.Selected = selected
-		if !input.ReadOnly {
-			if !input.Required {
-				input.Actions = append(input.Actions, inputAction{Action: "clear-reference", Icon: "x", Title: "Clear value"})
-			}
-			input.Actions = append(input.Actions, inputAction{Action: "pick-reference", Icon: "chevron-down", Title: "Choose a value"})
-		}
 		if input.Multiple {
 			ids := make([]string, 0, len(selected))
 			for _, item := range selected {
@@ -87,54 +84,57 @@ func inputFor(field *mdd.Attribute, data any, selected []listItem, readOnly bool
 		} else if len(selected) != 0 {
 			input.Value = selected[0].ID
 		}
-		return input
-	}
-	if info.Collection || input.Kind == meta.TypeJSON {
-		if input.Kind == meta.TypeBinary {
-			input.Multiple = true
-		} else {
-			input.Kind = "json"
-		}
+	case info.Collection || input.Kind == meta.TypeJSON:
 		if data != nil && !(info.PrimitiveTypeName() == meta.TypeJSON && data == "") {
 			if encoded, err := json.Marshal(data); err == nil {
 				input.Value = string(encoded)
 			}
 		}
+	case input.Kind == meta.TypeFile:
 		return input
-	}
-	switch input.Kind {
-	case meta.TypeFile:
-		return input
-	case meta.TypeBinary:
+	case input.Kind == meta.TypeBinary:
 		input.Value = data.(string)
-	case meta.TypeDatetime:
-		if !input.ReadOnly {
-			input.Actions = append(input.Actions, inputAction{
-				Action: "pick-date", Icon: "calendar", Title: "Choose date and time",
-			})
-		}
+	case input.Kind == meta.TypeDatetime:
 		if value, ok := data.(time.Time); ok && !value.IsZero() {
 			// Match the datetime-local control's normalization of zero seconds.
 			input.Value = strings.TrimSuffix(value.UTC().Format("2006-01-02T15:04:05"), ":00")
 		}
-	case meta.TypeString:
-		if !input.ReadOnly && (attr.Name() == "icon" || attr.Name() == "set_icon" || attr.Name() == "to_icon") {
-			input.Actions = append(input.Actions, inputAction{
-				Action: "pick-icon", Icon: "shapes", Title: "Choose an icon", MaxLength: info.Length,
-			})
+	case input.Kind == meta.TypeString && data != nil:
+		input.Value = textLineEndings.Replace(fmt.Sprint(data))
+		if !input.Multiline {
+			input.Value = strings.ReplaceAll(input.Value, "\n", " ")
 		}
-		if data != nil {
-			input.Value = textLineEndings.Replace(fmt.Sprint(data))
-			if !input.Multiline {
-				input.Value = strings.ReplaceAll(input.Value, "\n", " ")
-			}
-		}
-	default:
-		if data != nil {
-			input.Value = fmt.Sprint(data)
-		}
+	case data != nil:
+		input.Value = fmt.Sprint(data)
 	}
 	return input
+}
+
+func inputActions(attr meta.Attribute, kind string) (actions []string) {
+	if attr.Raw().Has("btn") {
+		for _, name := range attr.Raw().GetArr("btn").Strings() {
+			if name != "" && !slices.Contains(actions, name) {
+				actions = append(actions, name)
+			}
+		}
+		return
+	}
+	switch kind {
+	case "reference":
+		if !attr.Required() {
+			actions = append(actions, "clear")
+		}
+		actions = append(actions, "pick")
+
+	case meta.TypeDatetime:
+		actions = append(actions, "pick")
+
+	case meta.TypeFile:
+		if !attr.Required() {
+			actions = append(actions, "clear")
+		}
+	}
+	return
 }
 
 func emptyInputValue(info meta.TypeInfo, value any) bool {

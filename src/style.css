@@ -341,8 +341,7 @@ svg { flex: none; }
   border: 0;
   background: transparent;
 }
-.field-with-actions:has([data-action="pick-date"]) input[type="datetime-local"]::-webkit-calendar-picker-indicator,
-input[type="datetime-local"]:read-only::-webkit-calendar-picker-indicator { display: none; }
+.field-control[type="datetime-local"]::-webkit-calendar-picker-indicator { display: none; }
 .field-with-actions > .field-toggle { margin-inline: .375rem auto; }
 .field-with-actions > .file-control { padding: .1875rem 0 .1875rem .375rem; }
 
@@ -354,7 +353,7 @@ input[type="datetime-local"]:read-only::-webkit-calendar-picker-indicator { disp
   margin-inline-start: auto;
 }
 
-.field-action {
+.field-action, .field-unit {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -384,8 +383,8 @@ button.field-action:disabled { opacity: .65; }
   background-color: var(--icon-background);
 }
 .field-icon-preview.large { width: 3rem; height: 3rem; margin: 0; font-size: 1.75rem; }
-[data-action="pick-icon"] .field-action-icon { font-size: 1.0625rem; }
-.field-action-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is([data-action="pick-icon"], [data-action="pick-color"]) .field-action-icon { font-size: 1.0625rem; }
+.field-unit > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .field-reference { display: flex; align-items: center; padding-inline-start: .1875rem; }
 .field-reference + .field-actions .field-action[data-action] { padding-inline: .375rem; }

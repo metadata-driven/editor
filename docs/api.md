@@ -80,11 +80,15 @@ Existing records use the usual editing rules for both timestamps. MDD preserves 
 
 String and JSON inputs are single-line by default. Set `multiline: true` on an attribute to render its input as a `textarea` that grows to nine lines and then scrolls.
 
-An input can include an `actions` array for adornments on its trailing edge. Each entry accepts `action`, `label`, `icon`, and `title`. Entries with a label and no action display text such as the attribute's evaluated `unit`. The `pick-date` action opens the date and time picker on editable datetime fields. Reference inputs include their `selected` choices and set `multiple` for collections. The field text and `pick-reference` button open the chooser for editable references. Optional editable references offer `clear-reference`. The leading icon links to the displayed record when available.
+An editable input can include `actions`, an ordered array of action names from the attribute's `btn` list or its type defaults. For example, `{"kind":"number","value":"42","unit":"kg","actions":["clear"]}` renders a number with its evaluated unit and a clear button. The unit is separate from the value, even for read-only inputs. Clients supply button icons, labels and behavior and ignore unsupported actions. Panel-level actions still use button elements.
 
-The server adds the `pick-icon` action to editable scalar string attributes named `icon`, `set_icon` and `to_icon`. The editor provides both a symbol picker and a color picker for this action. The symbol picker replaces the main icon name or Unicode emoji. The color picker edits the main `color` and `background-color` declarations, including solid colors written with `background`. Both preserve corner badges and use the normal string field format.
+By default, datetime and required reference inputs have `["pick"]`, optional references have `["clear","pick"]` and optional files have `["clear"]`. An explicit `btn` list replaces these defaults. Empty lists and read-only inputs omit `actions`.
 
-The optional `maxLength` limits the complete string in Unicode code points. The symbol picker filters out choices that would exceed this limit after preserving styles and badges. Color changes update the draft immediately. If a color would exceed the limit, the picker shows an error and keeps the last valid value.
+- `pick` opens the date and time picker for `datetime` or the chooser for `reference`. Reference inputs include their `selected` choices and set `multiple` for collections. Clicking the field also opens the chooser. The leading icon links to the displayed record when available.
+- `clear` clears the current draft value. It sets booleans to false, clears multiple selections with an empty array and removes files on save. After saving, MDD represents an unset numeric value as zero and an unset datetime as `1970-01-01T00:00` UTC.
+- `pick-icon` enables symbol and color pickers for a scalar string. The symbol picker replaces the main icon name or Unicode emoji. The color picker edits the main `color` and `background-color` declarations, including solid colors written with `background`. Both preserve corner badges.
+
+The optional `input.maxLength` limits the complete string in Unicode code points. The symbol picker filters out choices that would exceed this limit after preserving styles and badges. Color changes update the draft immediately. If a color would exceed the limit, the picker shows an error and keeps the last valid value.
 
 ### Binary values
 
