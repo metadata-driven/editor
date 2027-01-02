@@ -35,7 +35,7 @@ type dataContext interface {
 }
 
 // EditorContext optionally supplies extra panel items and toolbar actions.
-// On a request context, subName is empty for the root or names a model.
+// On a request context, subName is empty for the root or holds a model path.
 // On a record, subName is empty for the record or names a set attribute.
 type EditorContext interface {
 	EditorElements(subName string) js.Object
@@ -91,15 +91,15 @@ func NewHandler[C any, P interface {
 			return app.ExecuteReadOnly(c, func(ctx *C) { fn(P(ctx)) })
 		},
 	}
-	var auth basicAuth
-	var authErr error
+	var config meta.Config
 	if err := editor.executeReadOnly(context.Background(), func(ctx dataContext) {
-		auth, authErr = readBasicAuth(ctx.Meta().Raw())
+		config = ctx.Meta()
 	}); err != nil {
 		return nil, fmt.Errorf("read editor metadata: %w", err)
 	}
-	if authErr != nil {
-		return nil, authErr
+	auth, err := readBasicAuth(config.Raw())
+	if err != nil {
+		return nil, err
 	}
 
 	mux := http.NewServeMux()
@@ -135,7 +135,7 @@ func NewHandler[C any, P interface {
 			http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
 			return
 		}
-		if strings.Contains(path.Base(r.URL.Path), ".") {
+		if name := path.Base(r.URL.Path); strings.Contains(name, ".") && config.Model(name) == nil {
 			http.NotFound(w, r)
 			return
 		}

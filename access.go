@@ -8,7 +8,7 @@ import (
 )
 
 // EditorAccess optionally restricts access in the editor. On an application
-// context, name is empty for the editor or names a model. On a record, name is
+// context, name is empty for the editor or is a model path. On a record, name is
 // empty for the record or names an attribute, including a related set.
 // Implementations should be side-effect free and return Full for unrestricted names.
 type EditorAccess interface {
@@ -40,7 +40,7 @@ func accessFor(owner any, name string) Access {
 }
 
 func modelAccess(ctx dataContext, model meta.Model) Access {
-	return accessFor(ctx, "") & accessFor(ctx, model.Name())
+	return accessFor(ctx, "") & accessFor(ctx, model.Path())
 }
 
 func (t *panelTarget) canEdit(ctx dataContext, field *mdd.Attribute) bool {

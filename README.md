@@ -90,7 +90,7 @@ func (u *User) EditorAccess(name string) editor.Access {
 
 | Receiver | Empty name | Nonempty name |
 | --- | --- | --- |
-| Application context | Entire editor | Model name, e.g. `"user"` |
+| Application context | Entire editor | Model path, e.g. `"user"` or `"order.line"` |
 | Record | Current record | Attribute or related set name, e.g. `"orders"` |
 
 `editor.Access` is a `uint8` bit mask. Combine flags with `|`. The editor intersects masks with `&` along the entire panel path. A child cannot add a permission that its parent lacks. MDD's own restrictions still apply.
@@ -150,7 +150,9 @@ Declare a group inside a model's `attrs` to show its fields in a collapsible sec
 Use the menu on a binary field to switch between **HEX**, **Base64**, and **UTF-8**. Each attribute remembers its display format in this browser. Changing the format preserves unsaved edits. If a value cannot be displayed as UTF-8 without loss, use HEX or Base64. Scalar fields also support uploading and downloading raw bytes. For collections, enter a JSON array of strings in the selected format. Only grant editor access to people who can view the full contents of these fields, including stored hashes.
 
 The root panel shows the configuration title and icon. It appends the revision to the description, for example `Address book — 1.2.3`. If the description is empty, the panel shows just `1.2.3`. If `icon` is empty, the editor uses the project's initial in white on a background selected from a palette by the project title. The root icon also supplies the favicon. Model rows use `set_description` when provided.
-Models open their records using the configured set. An omitted, empty, or null `set` uses the model name.
+The root panel lists only root models. Models open their records using the configured set. An omitted, empty, or null `set` uses the local model name.
+
+For submodels, the editor uses the full model path in links, `EditorAccess` and `EditorElements` on the context. For example, `/order.line/` lists lines across all orders and `/order/3/lines/` lists the lines of order 3. On the record, the related set name remains `lines`.
 
 On desktop, the workspace next to the root panel shows the project title. Set `editor.intro` in the application metadata to add an introduction below it.
 

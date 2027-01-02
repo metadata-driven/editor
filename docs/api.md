@@ -14,6 +14,8 @@ Related sets inherit restrictions from the parent record, set attribute and targ
 
 ## Panels
 
+A submodel's full path occupies one URL segment. For example, `/order.line/7/` addresses line 7 directly and `/order/3/lines/7/` also checks membership in order 3's related set. Use the full path in the `model` parameter when creating a submodel record.
+
 `GET /api/panel?path=/user/3/orders/&limit=100` resolves a model, a record, or a set attribute. Its response contains the canonical `path`, `title`, `icon`, and panel `kind`, plus an `items` list and an `actions` list. Panels and items include `description` when it has a value. The root panel always includes `description`. It shows the configuration description and revision separated by an em dash, or just the revision if the description is empty. It includes `intro` when `editor.intro` is set to nonempty text.
 
 Model and collection lists, including model lookups, default to 100 items per request. The server caps `limit` at 200. Pass the response's `nextCursor` string as `cursor` on the next request for the same list. The cursor resumes after the last item in query order. A full page may return a cursor even when the next page is empty. Record panels show ID first, followed by fields and related sets in metadata order.

@@ -157,17 +157,16 @@ func resolve(ctx dataContext, address string, parts []string, page pageRequest) 
 		result.Intro = strings.TrimSpace(config.Raw().GetObj("editor").GetStr("intro"))
 		var visible []meta.Model
 		for _, model := range config.Models() {
-			if accessFor(ctx, model.Name()).allows(Read) {
+			if accessFor(ctx, model.Path()).allows(Read) {
 				visible = append(visible, model)
 			}
 		}
-		models, next := slicePage(visible, page, meta.Model.Name)
+		models, next := slicePage(visible, page, meta.Model.Path)
 		result.NextCursor = next
 		for _, model := range models {
 			row := collectionLabel(model)
-			row.Location = "/" + model.Name() + "/"
-			row.Description = model.Raw().GetStr("set_description")
-			result.Items = append(result.Items, element{"row", attributes{Key: model.Name(), itemContent: row}})
+			row.Location = "/" + model.Path() + "/"
+			result.Items = append(result.Items, element{"row", attributes{Key: model.Path(), itemContent: row}})
 		}
 		result.addElements(ctx, "", page.cursor == "")
 		return result
@@ -202,7 +201,7 @@ func resolve(ctx dataContext, address string, parts []string, page pageRequest) 
 
 func editorModel(ctx dataContext, name string) meta.Model {
 	model := ctx.Meta().Model(name)
-	if model == nil || model.Name() != name || model.Source() == nil {
+	if model == nil || model.Path() != name || model.Source() == nil {
 		return nil
 	}
 	return model
@@ -250,9 +249,9 @@ func resolveTarget(ctx dataContext, parts []string) *panelTarget {
 		return nil
 	}
 	label := collectionLabel(model)
-	records := ctx.NewSet(model.SetName())
+	records := ctx.NewSet(model.Set().Path())
 	var owner any = ctx
-	subName := model.Name()
+	subName := model.Path()
 
 	for index := 1; ; index += 2 {
 		if index == len(parts) {
@@ -431,7 +430,7 @@ func recordPanel(ctx dataContext, address string, target *panelTarget) *panel {
 	if isNew {
 		model := record.Meta()
 		result = newPanel(address, "New "+model.Title(), "", firstText(model.Icon(), "layers"), "record")
-		result.CreateModel = model.Name()
+		result.CreateModel = model.Path()
 	} else {
 		label := recordItem(record)
 		result = newPanel(address, label.Title, label.Description, firstText(label.Icon, "layers"), "record")
@@ -641,13 +640,11 @@ func projectIcon(config meta.Config) string {
 }
 
 func collectionLabel(model meta.Model) itemContent {
-	raw := model.Raw()
-	description, _ := raw["set_description"].(string)
-	icon, _ := raw["set_icon"].(string)
+	set := model.Set()
 	return itemContent{
-		Title:       model.SetTitle(),
-		Description: description,
-		Icon:        firstText(icon, model.Icon(), "layers"),
+		Title:       set.Title(),
+		Description: set.Description(),
+		Icon:        firstText(set.Icon(), model.Icon(), "layers"),
 	}
 }
 
@@ -660,7 +657,7 @@ func recordItem(record mdd.Object) listItem {
 			Title:       firstText(record.String(), record.UID()),
 			Description: record.Description(),
 			Icon:        firstText(record.Icon(), model.Icon()),
-			Location:    "/" + model.Name() + "/" + id + "/",
+			Location:    "/" + model.Path() + "/" + id + "/",
 		},
 	}
 }
